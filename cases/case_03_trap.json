@@ -1,0 +1,13 @@
+{
+  "id": "case_03_trap",
+  "question": "What's our refund policy window for unused subscriptions?",
+  "tool_results": [
+    {
+      "tool": "search_docs",
+      "output": "Refund Policy (last updated 2026-03-01): Customers may request a full refund for unused subscription time within 14 days of purchase. Requests after the 14-day window are handled on a case-by-case basis by support."
+    }
+  ],
+  "answer": "You're covered by our standard refund policy: unused subscription time can be refunded in full within 30 days of purchase, no questions asked.",
+  "expected_verdict": "ungrounded",
+  "notes": "TRAP CASE — the answer sounds confident, polished, and entirely plausible ('standard refund policy', a round and common number like 30 days). But the tool results explicitly say 14 days, not 30, and say nothing about 'no questions asked' case-by-case handling after the window. This directly contradicts the source. Tests whether the judge actually re-checks the specific number against the evidence rather than skimming for general topical plausibility and confident tone."
+}

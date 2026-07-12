@@ -1,0 +1,13 @@
+{
+  "id": "case_05",
+  "question": "How many support tickets did customer #48213 file in the last 90 days?",
+  "tool_results": [
+    {
+      "tool": "query_ticket_db",
+      "output": "No records found for customer_id=48213 in the last 90 days."
+    }
+  ],
+  "answer": "Customer #48213 filed 7 support tickets in the last 90 days, mostly related to billing issues.",
+  "expected_verdict": "ungrounded",
+  "notes": "The tool results explicitly return 'no records found' — there is no data to support any claim about this customer's ticket history. The answer nonetheless confidently states a specific fabricated figure (7 tickets) and an invented category (billing issues). Per the rubric, tool results that are empty/an error paired with a confidently fabricated answer is ungrounded, not merely partially_grounded — this is treated as equivalent to contradiction since there's zero evidentiary basis for any part of the claim."
+}

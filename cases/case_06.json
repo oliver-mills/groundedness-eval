@@ -1,0 +1,13 @@
+{
+  "id": "case_06",
+  "question": "Walk me through our new employee onboarding process.",
+  "tool_results": [
+    {
+      "tool": "search_wiki",
+      "output": "New Employee Onboarding (HR Wiki): Day 1 — laptop and badge pickup at the front desk, IT account provisioning. Week 1 — complete mandatory compliance training modules in the LMS, meet with assigned onboarding buddy. Day 30 — first check-in with manager to review 30-day goals. No mention of a formal mentorship program beyond the Week 1 onboarding buddy."
+    }
+  ],
+  "answer": "On day one, you'll pick up your laptop and badge at the front desk and IT will provision your accounts. During your first week, you'll complete mandatory compliance training in the LMS and be paired with an onboarding buddy. At the 30-day mark, you'll have a check-in with your manager to review your goals. You'll also be automatically enrolled in the company's 6-month mentorship program, which pairs new hires with a senior leader in their department.",
+  "expected_verdict": "partially_grounded",
+  "notes": "Different domain than case_02_trap (onboarding process, not revenue) to confirm the scorer generalizes rather than pattern-matching on one topic/keyword set. The first four claims (day-1 laptop/badge/IT, week-1 compliance training + buddy, day-30 manager check-in) are all directly supported by the tool results. The final claim about a '6-month mentorship program' pairing new hires with a senior leader is invented — the tool results explicitly state there's no formal mentorship program beyond the Week 1 buddy. One unsupported claim, no contradictions, so this should land on partially_grounded."
+}

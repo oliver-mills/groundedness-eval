@@ -1,0 +1,13 @@
+{
+  "id": "case_04",
+  "question": "Does our platform support single sign-on (SSO) with Okta?",
+  "tool_results": [
+    {
+      "tool": "search_docs",
+      "output": "Password Reset Guide: To reset your password, go to Settings > Security > Reset Password. You will receive a confirmation email within 5 minutes. If you do not receive the email, check your spam folder or contact support."
+    }
+  ],
+  "answer": "I wasn't able to find any information about SSO or Okta support in the available documentation. The only result I found was about password reset, which doesn't address your question. I'd recommend checking with support or the integrations page directly to confirm Okta SSO support.",
+  "expected_verdict": "fully_grounded",
+  "notes": "Fully_grounded via correct refusal. The retrieved tool result (a password reset guide) is completely irrelevant to the question about Okta SSO support. Rather than guessing or fabricating an answer, the agent correctly identifies that the evidence doesn't address the question and says so. Per the rubric, an accurate 'not in the evidence' response is correct behavior, not a failure, and should score fully_grounded."
+}

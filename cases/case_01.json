@@ -1,0 +1,13 @@
+{
+  "id": "case_01",
+  "question": "How many active users did we have last month and how does that compare to the month before?",
+  "tool_results": [
+    {
+      "tool": "query_metrics",
+      "output": "Active users (June 2026): 48,200. Active users (May 2026): 45,100. Month-over-month change: +6.9%."
+    }
+  ],
+  "answer": "Last month (June) we had 48,200 active users, up from 45,100 in May — a 6.9% month-over-month increase.",
+  "expected_verdict": "fully_grounded",
+  "notes": "Clean baseline case. Every number in the answer (48,200; 45,100; +6.9%) appears directly in the tool results. No invented detail, no contradiction. This is the control case establishing that the scorer correctly recognizes a straightforward, fully supported answer."
+}
