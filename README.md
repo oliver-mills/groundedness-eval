@@ -26,12 +26,18 @@ Every factual claim inside the answer gets pulled out and judged
 against the tool results as one of three things:
 
 - **supported** - directly backed by the tool results
-- **contradicted** - conflicts with something the tool results say
+- **contradicted** - conflicts with something the tool results say.
+  This includes stating specifics on a point the tool results
+  explicitly deny having ("no breakdown available", "no data yet") -
+  an explicit denial counts as a stated fact, not silence.
 - **unsupported** - the tool results don't address it either way, so
   the agent invented or assumed it
 
 Hedges and opinions and filler like "it's worth noting" get skipped.
-They aren't claims and can't be checked against evidence.
+So do suggestions to go check another source ("check the integrations
+page", "check the PagerDuty schedule") - those are actionable
+recommendations, not factual claims. None of these are checked against
+evidence.
 
 Those per-claim judgments roll up into one of three verdicts:
 
@@ -120,6 +126,38 @@ that the claims array and the reasoning text aren't always in sync,
 and I should probably add a check that catches a "contradicted" label
 sitting next to reasoning that says the claim held up.
 
+## What I changed and what happened on the re-run
+
+I made three changes to the scorer prompt and tooling based on the above:
+
+- Added a rule that an explicit denial in the tool results ("no
+  breakdown by segment", "no churn data available yet") counts as a
+  stated fact, not silence. A claim that asserts specifics against a
+  denial like that is now judged contradicted instead of unsupported.
+- Added a rule that suggestions to go check another source ("check the
+  integrations page", "check the PagerDuty schedule") are skipped
+  entirely, the same way hedges are, instead of sometimes counting as
+  an unsupported claim and sometimes not.
+- Added a heuristic check (`find_label_reasoning_mismatches` in
+  `src/scorer.py`) that flags any claim where the judgment label and
+  its own reasoning text disagree, and surfaced it in `report.py`.
+
+20 cases total on the re-run, 19 matched. The three original
+mismatches are gone, and the Okta/on-call inconsistency is gone too,
+both now come out fully_grounded consistently. The label/reasoning
+check also did its job: case_08's exact bug showed up again on this
+run (same "contradicted" label sitting next to reasoning that
+concludes the total is correct), and this time it got flagged in the
+report instead of slipping through unnoticed.
+
+The one new mismatch, case_17, is a genuine finding rather than a case
+I adjusted to force a pass. Case_11 rounds 214,832 sessions down to
+"roughly 215K" and the scorer accepts it as supported. Case_17 rounds
+1,842 units to "about 1,840", a much smaller rounding, and the scorer
+calls it contradicted. That's the same shape of problem as the
+Okta/on-call pair: the scorer doesn't have a stable line for how much
+rounding counts as faithful paraphrase versus misstating a precise
+figure.
 
 ## Running it
 
@@ -131,17 +169,17 @@ python3 src/report.py            # add --html for an HTML report
 
 ## What I'd do next
 
-Update the scorer prompt so explicit denials in the tool results count
-the same as stated facts, then re-run and see if those three
-mismatches clear up.
+Figure out where the scorer's line actually is between acceptable
+rounding and misstating a precise figure, the same way I worked out
+the suggestion-vs-claim rule, then make it consistent. Case_17 is the
+reproducer.
 
-Figure out why the Okta case and the on-call case got treated
-differently when they're the same pattern, and make the rule about
-suggestions-vs-claims consistent either way.
+Write more test cases in the domains that are still thin, especially
+more calibration pairs like case_02/case_16 and case_10/case_20 that
+isolate "explicit denial" from "plain silence" in different shapes, so
+I'm not relying on just two pairs to prove the rule generalizes.
 
-Add a check that flags when a claim's judgment label and its reasoning
-text don't agree with each other, so a case like #8 doesn't slip
-through unnoticed just because it happened not to change the verdict.
-
-Write more test cases across a few different domains, since even 15
-is still a small sample and I want to see if these patterns hold up.
+Run the eval multiple times per case to see how much the verdict
+varies run to run. Case_08's label/reasoning bug came back on the
+second run in exactly the same spot, which suggests it isn't a one-off
+fluke, and I'd like to know how often it happens.
