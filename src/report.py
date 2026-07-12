@@ -27,81 +27,98 @@ def load_results(path: str) -> list:
 def print_case_detail(result: dict) -> None:
     case_id = result.get("id", "<unknown>")
     expected = result.get("expected_verdict")
-    actual = result.get("actual_verdict")
-    match = result.get("match")
-    error = result.get("error")
+    runs = result.get("runs", [])
+    run_count = result.get("run_count", len(runs))
+    match_count = result.get("match_count", sum(1 for r in runs if r.get("match")))
+    stable = result.get("stable", True)
+    verdict_counts = result.get("verdict_counts", {})
 
     print(f"--- {case_id} ---")
     print(f"  expected_verdict: {expected}")
-    print(f"  actual_verdict:   {actual}")
-    print(f"  match:            {'yes' if match else 'no'}")
+    print(
+        f"  runs: {run_count}   matched: {match_count}/{run_count}   "
+        f"{'stable' if stable else 'UNSTABLE ' + str(verdict_counts)}"
+    )
 
-    if error:
-        print(f"  ERROR: {error}")
-        print()
-        return
+    for i, run in enumerate(runs, start=1):
+        label = f"run {i}/{run_count}" if run_count > 1 else "run"
+        error = run.get("error")
+        if error:
+            print(f"  [{label}] ERROR: {error}")
+            continue
 
-    verdict_reasoning = result.get("verdict_reasoning")
-    if verdict_reasoning:
-        print(f"  verdict_reasoning: {verdict_reasoning}")
+        actual = run.get("actual_verdict")
+        status = "MATCH" if run.get("match") else "MISMATCH"
+        print(f"  [{label}] actual={actual} -> {status}")
 
-    claims = result.get("claims", [])
-    flagged_claims = [
-        c for c in claims if c.get("judgment") in ("contradicted", "unsupported")
-    ]
-    if flagged_claims:
-        print(f"  flagged claims ({len(flagged_claims)}):")
+        reasoning = run.get("verdict_reasoning")
+        if reasoning:
+            print(f"      verdict_reasoning: {reasoning}")
+
+        claims = run.get("claims", [])
+        flagged_claims = [
+            c for c in claims if c.get("judgment") in ("contradicted", "unsupported")
+        ]
         for c in flagged_claims:
-            judgment = c.get("judgment", "<unknown>")
-            claim_text = c.get("claim", "<unknown>")
-            reasoning = c.get("reasoning", "")
-            print(f"    - [{judgment}] {claim_text}")
-            if reasoning:
-                print(f"      reasoning: {reasoning}")
-    else:
-        print("  flagged claims: none")
+            print(f"      - [{c.get('judgment', '<unknown>')}] {c.get('claim', '<unknown>')}")
+            if c.get("reasoning"):
+                print(f"        reasoning: {c.get('reasoning')}")
 
-    mismatches = result.get("label_reasoning_mismatches", [])
-    if mismatches:
-        print(f"  label/reasoning mismatches ({len(mismatches)}):")
-        for m in mismatches:
-            print(f"    - [{m.get('judgment')}] {m.get('claim')}")
-            print(f"      reasoning reads as inconsistent: {m.get('reasoning')}")
+        for m in run.get("label_reasoning_mismatches", []):
+            print(f"      ! label/reasoning mismatch: [{m.get('judgment')}] {m.get('claim')}")
 
     print()
 
 
 def print_summary(results: list) -> None:
-    total = len(results)
-    errors = [r for r in results if r.get("error")]
-    matched = [r for r in results if r.get("match")]
-    mismatched = [r for r in results if not r.get("match") and not r.get("error")]
-    label_reasoning_issues = [r for r in results if r.get("label_reasoning_mismatches")]
+    total_cases = len(results)
+    total_runs = sum(r.get("run_count", len(r.get("runs", []))) for r in results)
+    total_matches = sum(r.get("match_count", 0) for r in results)
+    overall_match_rate = (total_matches / total_runs) if total_runs else 0.0
+
+    fully_matching = [r for r in results if r.get("match_rate", 0) == 1.0]
+    not_fully_matching = [r for r in results if r.get("match_rate", 0) < 1.0]
+    unstable = [r for r in results if not r.get("stable", True)]
+    error_cases = [r for r in results if any(run.get("error") for run in r.get("runs", []))]
+    label_issue_cases = [
+        r for r in results if any(run.get("label_reasoning_mismatches") for run in r.get("runs", []))
+    ]
 
     print("=== Summary ===")
-    print(f"Total cases:              {total}")
-    print(f"Matched expected:         {len(matched)}")
-    print(f"Errors:                   {len(errors)}")
-    print(f"Mismatched:               {len(mismatched)}")
-    print(f"Label/reasoning mismatch: {len(label_reasoning_issues)}")
+    print(f"Total cases:                {total_cases}")
+    print(f"Total runs:                 {total_runs}")
+    print(f"Overall match rate:         {total_matches}/{total_runs} ({overall_match_rate:.0%})")
+    print(f"Cases matching every run:   {len(fully_matching)}/{total_cases}")
+    print(f"Unstable cases:             {len(unstable)}")
+    print(f"Cases with errors:          {len(error_cases)}")
+    print(f"Label/reasoning mismatches: {len(label_issue_cases)}")
 
-    if label_reasoning_issues:
-        print("\nCases with label/reasoning mismatches:")
-        for r in label_reasoning_issues:
-            print(f"  - {r.get('id')}: {len(r.get('label_reasoning_mismatches'))} claim(s)")
+    if unstable:
+        print("\nUnstable cases (verdict changed across runs):")
+        for r in unstable:
+            print(f"  - {r.get('id')}: {r.get('verdict_counts')}")
 
-    if mismatched:
-        print("\nMismatched cases:")
-        for r in mismatched:
+    if not_fully_matching:
+        print("\nCases with at least one non-matching run:")
+        for r in not_fully_matching:
             print(
                 f"  - {r.get('id')}: expected={r.get('expected_verdict')} "
-                f"actual={r.get('actual_verdict')}"
+                f"match_rate={r.get('match_count')}/{r.get('run_count')} "
+                f"verdicts={r.get('verdict_counts')}"
             )
 
-    if errors:
+    if label_issue_cases:
+        print("\nCases with label/reasoning mismatches:")
+        for r in label_issue_cases:
+            count = sum(len(run.get("label_reasoning_mismatches", [])) for run in r.get("runs", []))
+            print(f"  - {r.get('id')}: {count} instance(s) across {r.get('run_count')} run(s)")
+
+    if error_cases:
         print("\nCases with errors:")
-        for r in errors:
-            print(f"  - {r.get('id')}: {r.get('error')}")
+        for r in error_cases:
+            for i, run in enumerate(r.get("runs", []), start=1):
+                if run.get("error"):
+                    print(f"  - {r.get('id')} run {i}: {run.get('error')}")
 
 
 VERDICT_STATUS = {
@@ -122,76 +139,129 @@ def _status_badge(label: str, status: str, icon: str) -> str:
     )
 
 
-def _verdict_badge(verdict: str) -> str:
+def _verdict_badge(verdict: str | None) -> str:
     if not verdict:
-        return _status_badge("unknown", "critical", "?")
+        return _status_badge("ERROR", "critical", "?")
     status, icon = VERDICT_STATUS.get(verdict, ("critical", "?"))
     return _status_badge(verdict, status, icon)
+
+
+def _verdict_count_badge(verdict: str, count: int) -> str:
+    label = f"{verdict} ×{count}"
+    if verdict == "ERROR":
+        return _status_badge(label, "critical", "?")
+    status, icon = VERDICT_STATUS.get(verdict, ("critical", "?"))
+    return _status_badge(label, status, icon)
+
+
+def _claims_html(claims: list) -> str:
+    flagged = [c for c in claims if c.get("judgment") in ("contradicted", "unsupported")]
+    if not flagged:
+        return '<p class="muted">No flagged claims.</p>'
+
+    items = []
+    for c in flagged:
+        judgment = c.get("judgment", "unknown")
+        status = "critical" if judgment == "contradicted" else "warning"
+        icon = "✕" if judgment == "contradicted" else "!"
+        claim_text = _esc(c.get("claim", ""))
+        claim_reasoning = _esc(c.get("reasoning", ""))
+        items.append(
+            f"<li>{_status_badge(judgment, status, icon)} "
+            f"<span class='claim-text'>{claim_text}</span>"
+            + (f"<div class='claim-reasoning'>{claim_reasoning}</div>" if claim_reasoning else "")
+            + "</li>"
+        )
+    return f'<ul class="claims">{"".join(items)}</ul>'
+
+
+def _label_mismatches_html(mismatches: list) -> str:
+    if not mismatches:
+        return ""
+    items = []
+    for m in mismatches:
+        items.append(
+            f"<li>{_status_badge(m.get('judgment', 'unknown'), 'warning', '!')} "
+            f"<span class='claim-text'>{_esc(m.get('claim', ''))}</span>"
+            f"<div class='claim-reasoning'>{_esc(m.get('reasoning', ''))}</div></li>"
+        )
+    return (
+        '<p class="muted" style="margin-top:12px;">'
+        "Label/reasoning mismatch — reasoning reads as inconsistent with the label:</p>"
+        f'<ul class="claims">{"".join(items)}</ul>'
+    )
+
+
+def _run_html(run: dict, index: int, run_count: int) -> str:
+    error = run.get("error")
+    if error:
+        inner = f'<p class="error-text"><strong>Error:</strong> {_esc(error)}</p>'
+    else:
+        reasoning = run.get("verdict_reasoning")
+        inner = f'<p class="reasoning">{_esc(reasoning)}</p>' if reasoning else ""
+        inner += _claims_html(run.get("claims", []))
+        inner += _label_mismatches_html(run.get("label_reasoning_mismatches", []))
+
+    match_badge = (
+        _status_badge("Match", "good", "✓")
+        if run.get("match")
+        else _status_badge("Mismatch", "critical", "✕")
+    )
+    verdict_badge = _verdict_badge(run.get("actual_verdict"))
+
+    if run_count == 1:
+        return f'<div class="run-body">{inner}</div>'
+
+    title = f"Run {index}/{run_count}"
+    return f"""
+    <details class="run">
+      <summary><span class="run-title">{_esc(title)}</span> {verdict_badge} {match_badge}</summary>
+      <div class="run-body">{inner}</div>
+    </details>
+    """
 
 
 def _case_card_html(result: dict) -> str:
     case_id = result.get("id", "<unknown>")
     question = result.get("question", "")
     expected = result.get("expected_verdict")
-    actual = result.get("actual_verdict")
-    match = result.get("match")
-    error = result.get("error")
+    runs = result.get("runs", [])
+    run_count = result.get("run_count", len(runs))
+    match_count = result.get("match_count", sum(1 for r in runs if r.get("match")))
+    stable = result.get("stable", True)
+    verdict_counts = result.get("verdict_counts", {})
 
-    match_badge = (
-        _status_badge("Match", "good", "✓")
-        if match
-        else _status_badge("Mismatch", "critical", "✕")
+    overall_badge = (
+        _status_badge(f"{match_count}/{run_count} matched", "good", "✓")
+        if match_count == run_count
+        else _status_badge(
+            f"{match_count}/{run_count} matched", "critical" if match_count == 0 else "warning",
+            "✕" if match_count == 0 else "!",
+        )
+    )
+    stability_badge = (
+        _status_badge("Stable", "good", "✓") if stable else _status_badge("Unstable", "warning", "!")
     )
 
-    verdict_line = (
+    distribution = "".join(
+        _verdict_count_badge(verdict, count) for verdict, count in verdict_counts.items()
+    )
+
+    header_line = (
         f'<div class="verdicts">'
         f'<div><span class="label">Expected</span> {_verdict_badge(expected)}</div>'
-        f'<div><span class="label">Actual</span> {_verdict_badge(actual)}</div>'
-        f"</div>"
+        f'<div><span class="label">Result</span> {overall_badge}</div>'
+        + (f'<div><span class="label">Stability</span> {stability_badge}</div>' if run_count > 1 else "")
+        + "</div>"
+    )
+    distribution_line = (
+        f'<div class="verdicts" style="margin-top:-6px;">'
+        f'<span class="label">Verdicts across runs</span> {distribution}</div>'
+        if run_count > 1
+        else ""
     )
 
-    body = ""
-    if error:
-        body = f'<p class="error-text"><strong>Error:</strong> {_esc(error)}</p>'
-    else:
-        reasoning = result.get("verdict_reasoning")
-        if reasoning:
-            body += f'<p class="reasoning">{_esc(reasoning)}</p>'
-
-        claims = result.get("claims", [])
-        flagged = [c for c in claims if c.get("judgment") in ("contradicted", "unsupported")]
-        if flagged:
-            items = []
-            for c in flagged:
-                judgment = c.get("judgment", "unknown")
-                status = "critical" if judgment == "contradicted" else "warning"
-                icon = "✕" if judgment == "contradicted" else "!"
-                claim_text = _esc(c.get("claim", ""))
-                claim_reasoning = _esc(c.get("reasoning", ""))
-                items.append(
-                    f"<li>{_status_badge(judgment, status, icon)} "
-                    f"<span class='claim-text'>{claim_text}</span>"
-                    + (f"<div class='claim-reasoning'>{claim_reasoning}</div>" if claim_reasoning else "")
-                    + "</li>"
-                )
-            body += f'<ul class="claims">{"".join(items)}</ul>'
-        else:
-            body += '<p class="muted">No flagged claims.</p>'
-
-        mismatches = result.get("label_reasoning_mismatches", [])
-        if mismatches:
-            mismatch_items = []
-            for m in mismatches:
-                mismatch_items.append(
-                    f"<li>{_status_badge(m.get('judgment', 'unknown'), 'warning', '!')} "
-                    f"<span class='claim-text'>{_esc(m.get('claim', ''))}</span>"
-                    f"<div class='claim-reasoning'>{_esc(m.get('reasoning', ''))}</div></li>"
-                )
-            body += (
-                '<p class="muted" style="margin-top:12px;">'
-                "Label/reasoning mismatch — reasoning reads as inconsistent with the label:</p>"
-                f'<ul class="claims">{"".join(mismatch_items)}</ul>'
-            )
+    runs_html = "".join(_run_html(run, i, run_count) for i, run in enumerate(runs, start=1))
 
     return f"""
     <section class="case">
@@ -200,15 +270,15 @@ def _case_card_html(result: dict) -> str:
           <span class="case-id">{_esc(case_id)}</span>
           <p class="question">{_esc(question)}</p>
         </div>
-        {match_badge}
       </div>
-      {verdict_line}
-      {body}
+      {header_line}
+      {distribution_line}
+      {runs_html}
     </section>
     """
 
 
-def _stat_tile(label: str, value: int, status: str | None) -> str:
+def _stat_tile(label: str, value, status: str | None) -> str:
     dot = f'<span class="dot dot--{status}"></span>' if status else ""
     return f"""
     <div class="tile">
@@ -219,24 +289,27 @@ def _stat_tile(label: str, value: int, status: str | None) -> str:
 
 
 def build_html_report(results: list) -> str:
-    total = len(results)
-    errors = [r for r in results if r.get("error")]
-    matched = [r for r in results if r.get("match")]
-    mismatched = [r for r in results if not r.get("match") and not r.get("error")]
+    total_cases = len(results)
+    total_runs = sum(r.get("run_count", len(r.get("runs", []))) for r in results)
+    total_matches = sum(r.get("match_count", 0) for r in results)
+    overall_match_rate = (total_matches / total_runs) if total_runs else 0.0
 
-    label_reasoning_issues = [r for r in results if r.get("label_reasoning_mismatches")]
+    fully_matching = [r for r in results if r.get("match_rate", 0) == 1.0]
+    unstable = [r for r in results if not r.get("stable", True)]
+    error_cases = [r for r in results if any(run.get("error") for run in r.get("runs", []))]
+    label_issue_cases = [
+        r for r in results if any(run.get("label_reasoning_mismatches") for run in r.get("runs", []))
+    ]
 
     tiles = "".join(
         [
-            _stat_tile("Total cases", total, None),
-            _stat_tile("Matched", len(matched), "good"),
-            _stat_tile("Mismatched", len(mismatched), "good" if not mismatched else "critical"),
-            _stat_tile("Errors", len(errors), "good" if not errors else "critical"),
-            _stat_tile(
-                "Label/reasoning issues",
-                len(label_reasoning_issues),
-                "good" if not label_reasoning_issues else "warning",
-            ),
+            _stat_tile("Total cases", total_cases, None),
+            _stat_tile("Total runs", total_runs, None),
+            _stat_tile("Match rate", f"{overall_match_rate:.0%}", "good" if overall_match_rate == 1.0 else "warning"),
+            _stat_tile("Matching every run", f"{len(fully_matching)}/{total_cases}", "good" if len(fully_matching) == total_cases else "warning"),
+            _stat_tile("Unstable cases", len(unstable), "good" if not unstable else "critical"),
+            _stat_tile("Errors", len(error_cases), "good" if not error_cases else "critical"),
+            _stat_tile("Label/reasoning issues", len(label_issue_cases), "good" if not label_issue_cases else "warning"),
         ]
     )
 
@@ -328,9 +401,11 @@ def build_html_report(results: list) -> str:
   .question {{ margin: 4px 0 0; font-size: 15px; color: var(--text-primary); }}
   .verdicts {{
     display: flex;
+    flex-wrap: wrap;
     gap: 20px;
     margin: 14px 0;
     font-size: 13px;
+    align-items: center;
   }}
   .label {{ color: var(--text-muted); margin-right: 6px; }}
   .reasoning {{ font-size: 14px; color: var(--text-secondary); margin: 10px 0; }}
@@ -344,6 +419,22 @@ def build_html_report(results: list) -> str:
   }}
   .claim-text {{ color: var(--text-primary); }}
   .claim-reasoning {{ color: var(--text-secondary); margin-top: 4px; }}
+  .run {{
+    border-top: 1px solid var(--gridline);
+    margin-top: 10px;
+    padding-top: 10px;
+  }}
+  .run summary {{
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    list-style: none;
+  }}
+  .run summary::-webkit-details-marker {{ display: none; }}
+  .run-title {{ color: var(--text-secondary); font-weight: 600; }}
+  .run-body {{ margin-top: 8px; }}
   .badge {{
     display: inline-flex;
     align-items: center;
@@ -375,7 +466,7 @@ def build_html_report(results: list) -> str:
 <body>
   <div class="container">
     <h1>Groundedness Eval Report</h1>
-    <p class="subtitle">Generated {generated_at} &middot; {total} case(s)</p>
+    <p class="subtitle">Generated {generated_at} &middot; {total_cases} case(s) &middot; {total_runs} run(s)</p>
     <div class="tiles">{tiles}</div>
     {cases_html}
   </div>
