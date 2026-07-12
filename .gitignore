@@ -3,5 +3,6 @@ __pycache__/
 .env
 venv/
 results/*.json
+results/*.html
 !results/.gitkeep
 .claude
