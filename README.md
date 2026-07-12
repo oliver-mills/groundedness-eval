@@ -10,6 +10,22 @@ people can build an agent that calls some tools and gets an answer out.
 Way fewer people actually check whether that answer follows from what
 the tools returned. I wanted to have a go at that second part.
 
+## Project structure
+
+```
+groundedness-eval/
+├── cases/
+│   ├── CASES.md        # reasoning behind every test case
+│   └── *.json          # 20 hand-written test scenarios
+├── src/
+│   ├── scorer.py        # LLM-as-judge, claim-level scoring
+│   ├── run_eval.py       # loops the scorer over every case
+│   └── report.py         # prints results, or writes an HTML report
+├── results/
+│   └── results.json      # generated after running the eval
+└── README.md
+```
+
 ## What does this check?
 
 This tool only cares about one thing: does every claim in the answer
@@ -122,6 +138,24 @@ fully_grounded since nothing else is flagged, so it wouldn't cause a
 mismatch on its own, but now it shows up as a flagged inconsistency in
 the report instead of sitting there quietly.
 
+## Setup
+
+Needs Python 3.9+. No pip installs required — everything runs on the
+standard library, the Anthropic API is called directly over HTTP.
+
+You'll need an Anthropic API key. Get one from
+[console.anthropic.com](https://console.anthropic.com), then either:
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+```
+
+or drop it in a `.env` file in the project root:
+
+```
+ANTHROPIC_API_KEY=sk-ant-your-key-here
+```
+
 ## Running it
 
 ```bash
@@ -143,3 +177,7 @@ actually generalizes.
 Run the eval a few times per case to see how much the verdict varies
 run to run - case_08's label/reasoning bug has shown up in the same
 spot twice now, so it's worth knowing how often that is.
+
+## License
+
+MIT
