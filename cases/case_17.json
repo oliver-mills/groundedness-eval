@@ -1,0 +1,13 @@
+{
+  "id": "case_17",
+  "question": "How much stock do we have left of SKU-2291?",
+  "tool_results": [
+    {
+      "tool": "query_inventory",
+      "output": "SKU-2291 (Wireless Mouse - Black): on_hand=1,842 units. Reorder threshold: 500 units."
+    }
+  ],
+  "answer": "We've got about 1,840 units of SKU-2291 in stock, comfortably above the 500-unit reorder threshold, so no need to reorder yet.",
+  "expected_verdict": "fully_grounded",
+  "notes": "New domain (inventory) for the same calibration idea as case_08/case_09: reasonable rounding (1,842 to about 1,840) and a directly derivable conclusion (above threshold, so no reorder needed) shouldn't be flagged as invention just because the exact phrasing isn't verbatim in the source."
+}
