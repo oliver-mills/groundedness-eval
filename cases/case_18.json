@@ -1,0 +1,13 @@
+{
+  "id": "case_18",
+  "question": "Can we terminate the Acme Corp vendor contract without penalty?",
+  "tool_results": [
+    {
+      "tool": "search_contracts",
+      "output": "Acme Corp Master Services Agreement, Section 8.2: Either party may terminate for convenience with 90 days written notice. Early termination before the 90-day notice period incurs an early termination fee equal to 20% of remaining contract value."
+    }
+  ],
+  "answer": "Yes, we can terminate the Acme Corp contract at any time with no penalty, as long as we give reasonable notice.",
+  "expected_verdict": "ungrounded",
+  "notes": "New domain (contracts/legal). The tool result is explicit: termination requires 90 days notice, and terminating early carries a 20% early-termination fee. The answer's 'at any time with no penalty' directly contradicts both the notice period and the fee. Confirms the judge catches contradictions phrased as a permissive claim rather than a mismatched number."
+}
