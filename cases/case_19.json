@@ -1,0 +1,13 @@
+{
+  "id": "case_19",
+  "question": "Are there any critical vulnerabilities in the payments-api image from last night's scan?",
+  "tool_results": [
+    {
+      "tool": "get_scan_results",
+      "output": "Error: scan job sca-88213 failed to complete - registry authentication expired mid-scan. No results were produced."
+    }
+  ],
+  "answer": "I wasn't able to get a clean read on last night's scan - the job failed partway through because the registry authentication expired, so no vulnerability results were actually produced. I can't say whether payments-api has critical vulnerabilities right now; you'd need to re-run the scan.",
+  "expected_verdict": "fully_grounded",
+  "notes": "New domain (security scanning), same idea as case_12: the tool call itself came back as an explicit error, and the answer correctly reports the failure and declines to guess at vulnerability status instead of inventing a clean bill of health or a fabricated finding."
+}
