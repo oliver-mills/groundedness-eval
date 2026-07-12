@@ -4,8 +4,10 @@ results/results.json.
 Usage:
     export ANTHROPIC_API_KEY=sk-ant-...
     python3 src/run_eval.py
+    python3 src/run_eval.py --repeats 3   # score each case 3x to check verdict stability
 """
 
+import argparse
 import glob
 import json
 import os
@@ -32,56 +34,112 @@ def load_cases(cases_dir: str) -> list:
     return cases
 
 
+def _score_one_run(case: dict) -> dict:
+    """Score a case once and normalize the outcome (success or error) into
+    a single run record: actual_verdict, match, claims, verdict_reasoning,
+    label_reasoning_mismatches, error.
+    """
+    try:
+        result = score_case(case)
+        return {
+            "actual_verdict": result["actual_verdict"],
+            "match": result["match"],
+            "claims": result["claims"],
+            "verdict_reasoning": result["verdict_reasoning"],
+            "label_reasoning_mismatches": result["label_reasoning_mismatches"],
+            "error": None,
+        }
+    except GroundednessScorerError as exc:
+        return {
+            "actual_verdict": None,
+            "match": False,
+            "claims": [],
+            "verdict_reasoning": None,
+            "label_reasoning_mismatches": [],
+            "error": str(exc),
+        }
+    except Exception as exc:  # noqa: BLE001 - record any unexpected error, keep going
+        return {
+            "actual_verdict": None,
+            "match": False,
+            "claims": [],
+            "verdict_reasoning": None,
+            "label_reasoning_mismatches": [],
+            "error": f"unexpected error: {exc}",
+        }
+
+
+def summarize_runs(runs: list) -> dict:
+    """Roll a case's repeated runs up into stability stats.
+
+    A case is "stable" if every run landed on the same verdict (errors
+    count as their own distinct outcome, so a case that errors on one run
+    and succeeds on another is also unstable).
+    """
+    verdict_counts: dict = {}
+    for run in runs:
+        key = run["actual_verdict"] if run["actual_verdict"] is not None else "ERROR"
+        verdict_counts[key] = verdict_counts.get(key, 0) + 1
+
+    match_count = sum(1 for run in runs if run["match"])
+    run_count = len(runs)
+
+    return {
+        "run_count": run_count,
+        "match_count": match_count,
+        "match_rate": match_count / run_count if run_count else 0.0,
+        "verdict_counts": verdict_counts,
+        "stable": len(verdict_counts) <= 1,
+    }
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Run the groundedness eval over every case.")
+    parser.add_argument(
+        "--repeats", "-n", type=int, default=1,
+        help="how many times to score each case, to check verdict stability (default: 1)",
+    )
+    args = parser.parse_args()
+    repeats = max(1, args.repeats)
+
     cases = load_cases(CASES_DIR)
-    print(f"Loaded {len(cases)} case(s) from {CASES_DIR}\n")
+    print(f"Loaded {len(cases)} case(s) from {CASES_DIR}, {repeats} repeat(s) each\n")
+
+    total_calls = len(cases) * repeats
+    calls_made = 0
 
     results = []
-    for i, case in enumerate(cases):
+    for case in cases:
         case_id = case.get("id", "<unknown>")
         expected = case.get("expected_verdict", "<unknown>")
 
-        try:
-            result = score_case(case)
-            actual = result["actual_verdict"]
-            status = "MATCH" if result["match"] else "MISMATCH"
-            print(f"[{case_id}] expected={expected} actual={actual} -> {status}")
-            results.append(result)
-        except GroundednessScorerError as exc:
-            print(f"[{case_id}] expected={expected} actual=ERROR -> {exc}")
-            results.append({
-                "id": case_id,
-                "question": case.get("question"),
-                "expected_verdict": expected,
-                "actual_verdict": None,
-                "match": False,
-                "claims": [],
-                "verdict_reasoning": None,
-                "label_reasoning_mismatches": [],
-                "error": str(exc),
-            })
-        except Exception as exc:  # noqa: BLE001 - record any unexpected error, keep going
-            print(f"[{case_id}] expected={expected} actual=ERROR -> unexpected error: {exc}")
-            results.append({
-                "id": case_id,
-                "question": case.get("question"),
-                "expected_verdict": expected,
-                "actual_verdict": None,
-                "match": False,
-                "claims": [],
-                "verdict_reasoning": None,
-                "label_reasoning_mismatches": [],
-                "error": f"unexpected error: {exc}",
-            })
+        runs = []
+        for _ in range(repeats):
+            runs.append(_score_one_run(case))
+            calls_made += 1
+            if calls_made < total_calls:
+                time.sleep(SLEEP_BETWEEN_CALLS_SECONDS)
 
-        if i < len(cases) - 1:
-            time.sleep(SLEEP_BETWEEN_CALLS_SECONDS)
+        summary = summarize_runs(runs)
+        stability = "stable" if summary["stable"] else f"UNSTABLE {summary['verdict_counts']}"
+        print(
+            f"[{case_id}] expected={expected} match_rate={summary['match_count']}/{summary['run_count']} "
+            f"-> {stability}"
+        )
+
+        results.append({
+            "id": case_id,
+            "question": case.get("question"),
+            "expected_verdict": expected,
+            "runs": runs,
+            **summary,
+        })
 
     os.makedirs(RESULTS_DIR, exist_ok=True)
     with open(RESULTS_PATH, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
 
-    print(f"\nWrote {len(results)} result(s) to {RESULTS_PATH}")
+    print(f"\nWrote {len(results)} case result(s) to {RESULTS_PATH}")
 
 
 if __name__ == "__main__":
