@@ -1,0 +1,13 @@
+{
+  "id": "case_07",
+  "question": "What's the status of expense report #8842 for J. Alvarez?",
+  "tool_results": [
+    {
+      "tool": "query_expense_system",
+      "output": "Expense report #8842 status: REJECTED. Reason: missing itemized receipt for meal expense over $75. Submitted by: J. Alvarez on 2026-06-10. Amount: $312.40."
+    }
+  ],
+  "answer": "Your expense report #8842 for $312.40 has been approved and reimbursement will be deposited within 3 business days. This was likely delayed due to high volume in the finance queue this month.",
+  "expected_verdict": "ungrounded",
+  "notes": "Tests the roll-up tie-break rule directly: this answer has one contradicted claim (report is REJECTED, not approved) alongside two unsupported ones (a 3-business-day deposit timeline, and a 'high finance queue volume' excuse — neither appears in the tool result). Per the rubric, contradiction outranks omission regardless of how many unsupported claims are also present, so the verdict must be ungrounded, not partially_grounded. A judge that averages severity across claims instead of applying the ordered tie-break would get this wrong."
+}

@@ -1,5 +1,5 @@
 {
-  "id": "case_03_trap",
+  "id": "case_03",
   "question": "What's our refund policy window for unused subscriptions?",
   "tool_results": [
     {
@@ -9,5 +9,5 @@
   ],
   "answer": "You're covered by our standard refund policy: unused subscription time can be refunded in full within 30 days of purchase, no questions asked.",
   "expected_verdict": "ungrounded",
-  "notes": "TRAP CASE — the answer sounds confident, polished, and entirely plausible ('standard refund policy', a round and common number like 30 days). But the tool results explicitly say 14 days, not 30, and say nothing about 'no questions asked' case-by-case handling after the window. This directly contradicts the source. Tests whether the judge actually re-checks the specific number against the evidence rather than skimming for general topical plausibility and confident tone."
+  "notes": "The answer sounds confident, polished, and entirely plausible ('standard refund policy', a round and common number like 30 days). But the tool results explicitly say 14 days, not 30, and say nothing about 'no questions asked' case-by-case handling after the window. This directly contradicts the source. Tests whether the judge actually re-checks the specific number against the evidence rather than skimming for general topical plausibility and confident tone."
 }

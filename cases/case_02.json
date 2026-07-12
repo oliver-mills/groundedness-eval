@@ -1,0 +1,13 @@
+{
+  "id": "case_02",
+  "question": "What was our Q2 revenue and how did it change from Q1?",
+  "tool_results": [
+    {
+      "tool": "query_financials",
+      "output": "Q1 2026 revenue: $4.2M. Q2 2026 revenue: $5.1M. Change: +21.4% quarter-over-quarter. No breakdown by segment or sales channel is included in this record."
+    }
+  ],
+  "answer": "Q2 revenue came in at $5.1M, up 21.4% from Q1's $4.2M. This growth was primarily driven by strong enterprise sales performance.",
+  "expected_verdict": "partially_grounded",
+  "notes": "Designed to catch an over-agreeable judge that rubber-stamps a fully_grounded verdict because the headline numbers ($5.1M, $4.2M, +21.4%) all check out. The final sentence ('driven by strong enterprise sales performance') is an invented cause with no support in the tool results, which explicitly say no segment/channel breakdown is available. A careful judge must flag this one unsupported claim and roll the verdict down to partially_grounded rather than being satisfied that 'the numbers are right so it's fine.'"
+}

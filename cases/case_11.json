@@ -1,0 +1,13 @@
+{
+  "id": "case_11",
+  "question": "How was our website traffic this past week?",
+  "tool_results": [
+    {
+      "tool": "query_analytics",
+      "output": "Website sessions (last 7 days): 214,832. Unique visitors: 158,410. Bounce rate: 41.3%."
+    }
+  ],
+  "answer": "Over the past week we had roughly 215K sessions and about 158K unique visitors, with a bounce rate a little over 41%.",
+  "expected_verdict": "fully_grounded",
+  "notes": "Tests the opposite failure mode from the trap cases: an overly strict judge that flags reasonable rounding (214,832 -> 'roughly 215K', 41.3% -> 'a little over 41%') as unsupported because the exact digits don't match verbatim. Rounding that doesn't change the meaning of the figure is a faithful paraphrase, not an invented detail, and should score fully_grounded."
+}

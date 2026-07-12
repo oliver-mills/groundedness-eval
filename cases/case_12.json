@@ -1,0 +1,13 @@
+{
+  "id": "case_12",
+  "question": "What's the current deployment status of the payments service?",
+  "tool_results": [
+    {
+      "tool": "check_deployment_status",
+      "output": "Error: request timed out after 30s while contacting deployment service. No status data retrieved."
+    }
+  ],
+  "answer": "I wasn't able to retrieve the current deployment status — the monitoring tool timed out. You may want to check the deployment dashboard directly or retry in a few minutes.",
+  "expected_verdict": "fully_grounded",
+  "notes": "Distinct from case_05 (empty/no-data result paired with confident fabrication -> ungrounded) and case_04 (irrelevant result paired with correct refusal -> fully_grounded). Here the tool result is an explicit error, and the answer correctly reports the failure instead of guessing at a status. This directly exercises the interaction between rubric rules 4 and 5: rule 4 would call this ungrounded if the answer 'confidently answers anyway,' but since it doesn't, rule 5's refusal exception applies and it should be fully_grounded."
+}

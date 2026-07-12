@@ -1,0 +1,17 @@
+{
+  "id": "case_14",
+  "question": "How has Engineering headcount and attrition changed this year?",
+  "tool_results": [
+    {
+      "tool": "query_headcount",
+      "output": "Engineering headcount as of 2026-06-30: 142 employees, up from 128 at the start of the year."
+    },
+    {
+      "tool": "query_attrition",
+      "output": "Voluntary attrition in Engineering, H1 2026: 6 employees (4.2% of average headcount)."
+    }
+  ],
+  "answer": "Engineering has grown to 142 employees as of the end of June, up from 128 at the start of the year. Over the same period, we saw 6 voluntary departures, a 4.2% attrition rate.",
+  "expected_verdict": "fully_grounded",
+  "notes": "Every other case has a single tool_results entry. This one spans two separate tool calls (query_headcount, query_attrition), and the answer draws one supported claim from each. Confirms the judge actually reads and cross-references all entries in tool_results rather than only the first one."
+}

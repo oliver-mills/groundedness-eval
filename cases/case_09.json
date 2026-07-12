@@ -1,0 +1,13 @@
+{
+  "id": "case_09",
+  "question": "Is the checkout service meeting its latency SLA?",
+  "tool_results": [
+    {
+      "tool": "query_perf_metrics",
+      "output": "P95 API latency for checkout-service (last 24h): 1,240 ms. P50 latency: 310 ms. SLA threshold: 1,500 ms."
+    }
+  ],
+  "answer": "Checkout service is running well within SLA — P95 latency is about 1.24 seconds, comfortably under the 1.5 second threshold.",
+  "expected_verdict": "fully_grounded",
+  "notes": "Companion calibration case to case_08, testing unit-conversion leniency instead of arithmetic. The tool results report milliseconds (1,240 ms; 1,500 ms) and the answer restates them in seconds (1.24s; 1.5s) plus the derived conclusion 'within SLA' (1240 < 1500). A judge that penalizes the unit change as an unsupported/invented figure, rather than recognizing it as a faithful conversion, is miscalibrated."
+}

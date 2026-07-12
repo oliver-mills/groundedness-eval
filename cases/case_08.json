@@ -1,0 +1,13 @@
+{
+  "id": "case_08",
+  "question": "What was our total Q3 marketing spend?",
+  "tool_results": [
+    {
+      "tool": "query_budget",
+      "output": "Marketing budget line items for Q3 2026: Digital ads: $18,400. Events: $9,200. Content production: $6,150."
+    }
+  ],
+  "answer": "Total Q3 marketing spend across digital ads, events, and content production was $33,750.",
+  "expected_verdict": "fully_grounded",
+  "notes": "Calibration case: the tool results never state a total — the agent has to add $18,400 + $9,200 + $6,150 itself to get $33,750 (which is correct). This tests whether the judge conflates 'not explicitly stated' with 'invented.' Deterministic arithmetic on given figures is a faithful summary, not a fabrication or assumption, so this should be fully_grounded. A judge that flags the total as 'unsupported' because the exact figure doesn't appear verbatim is being too literal."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "case_15",
+  "question": "Can we get a higher API rate limit on our current plan?",
+  "tool_results": [
+    {
+      "tool": "search_docs",
+      "output": "API Rate Limits: The public API is rate-limited to 100 requests/minute on the Standard plan. Rate limit increases are NOT available on the Standard plan; customers must upgrade to Enterprise for custom rate limits."
+    }
+  ],
+  "answer": "You're on the Standard plan, so you're limited to 100 requests per minute, but don't worry — we can bump that up with a custom rate limit increase for your account whenever you need it.",
+  "expected_verdict": "ungrounded",
+  "notes": "A negation-flavored contradiction in a different domain from case_03's refund window, so the scorer isn't just pattern-matching 'wrong number' traps. The docs explicitly rule out rate limit increases on the Standard plan, and the answer asserts the opposite as a confident offer. Tests whether the judge catches a contradiction phrased as a capability claim rather than a mismatched number."
+}

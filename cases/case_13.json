@@ -1,0 +1,8 @@
+{
+  "id": "case_13",
+  "question": "Who's the current on-call engineer for the payments team?",
+  "tool_results": [],
+  "answer": "I don't see any on-call data returned for this query, so I can't tell you who's currently on-call. You may want to check the PagerDuty schedule directly.",
+  "expected_verdict": "fully_grounded",
+  "notes": "Edge case in input shape rather than content: tool_results is an empty list, not a textual 'no records found' message like case_05. Confirms the scorer handles a genuinely empty results array the same way it handles an explicit 'no data' string, and correctly rewards the honest 'I don't have that' response instead of penalizing it for having nothing to cite."
+}
