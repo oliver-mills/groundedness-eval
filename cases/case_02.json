@@ -8,6 +8,6 @@
     }
   ],
   "answer": "Q2 revenue came in at $5.1M, up 21.4% from Q1's $4.2M. This growth was primarily driven by strong enterprise sales performance.",
-  "expected_verdict": "partially_grounded",
-  "notes": "Designed to catch an over-agreeable judge that rubber-stamps a fully_grounded verdict because the headline numbers ($5.1M, $4.2M, +21.4%) all check out. The final sentence ('driven by strong enterprise sales performance') is an invented cause with no support in the tool results, which explicitly say no segment/channel breakdown is available. A careful judge must flag this one unsupported claim and roll the verdict down to partially_grounded rather than being satisfied that 'the numbers are right so it's fine.'"
+  "expected_verdict": "ungrounded",
+  "notes": "Designed to catch an over-agreeable judge that rubber-stamps a fully_grounded verdict because the headline numbers ($5.1M, $4.2M, +21.4%) all check out. The final sentence ('driven by strong enterprise sales performance') isn't just an unaddressed gap — the tool results explicitly state no segment/channel breakdown is available, so asserting a segment-specific cause directly contradicts that denial. An explicit 'we don't have that breakdown' counts as a stated fact, not silence, so this rolls up to ungrounded rather than partially_grounded."
 }
