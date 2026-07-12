@@ -69,7 +69,10 @@ individual claims, judge each against the tool results, then roll them
 up into a verdict using the rules above.
 
 `src/run_eval.py` loops that over every case in `cases/` and saves the
-output to `results/results.json`.
+output to `results/results.json`. Pass `--repeats N` to score each
+case N times instead of once, so you can see whether a case's verdict
+is a stable read or a coin flip - each case's result records every run
+plus a `stable` flag and a `verdict_counts` breakdown.
 
 `src/report.py` prints it out in a readable format, or writes an HTML
 report if you pass `--html`.
@@ -102,44 +105,58 @@ don't agree with each other.
 
 ## What happened when I ran it
 
-20 cases, 19 matched what I'd written down beforehand.
+20 cases, 3 repeats each, 60 runs total. 55 of 60 matched what I'd
+written down beforehand.
 
-The one mismatch, case_17, is the interesting one. Case_11 rounds
-214,832 sessions down to "roughly 215K" and the scorer calls that
-supported. Case_17 rounds 1,842 units to "about 1,840", a much smaller
-rounding, and the scorer calls it contradicted. There's no stable line
-here for how much rounding counts as faithful paraphrase versus
-misstating a precise figure - the judge is applying its own standard
-differently from one case to the next.
+The main thing I wanted from repeating each case was to tell noise
+apart from a real bug. It turned out there basically isn't any noise:
+every case that got back valid JSON gave the exact same verdict on all
+3 runs. The mismatches aren't the judge being inconsistent with
+itself, they're the judge being wrong in the same way every time.
 
-The label/reasoning consistency check earns its keep on case_08. The
-claims list marks "Total Q3 marketing spend was $33,750" as
-contradicted, but the reasoning right next to it works through the
-arithmetic, gets $33,750, and concludes the claim held up - the model
-talks itself into the right answer in the reasoning field and then
-writes the wrong label anyway. The verdict still comes out
-fully_grounded since nothing else is flagged, so it wouldn't cause a
-mismatch on its own, but now it shows up as a flagged inconsistency in
-the report instead of sitting there quietly.
+Case_17 is a clean example: 3/3 runs call it ungrounded, when it
+should be fully_grounded. Case_11 rounds 214,832 sessions down to
+"roughly 215K" and the scorer calls that supported. Case_17 rounds
+1,842 units to "about 1,840", a much smaller rounding, and the scorer
+calls it contradicted, every single time. That rules out a fluke - the
+judge has a real, repeatable blind spot for how much rounding counts
+as faithful paraphrase versus misstating a precise figure.
+
+Case_08 is the same story. The claims list marks "Total Q3 marketing
+spend was $33,750" as contradicted, but the reasoning right next to it
+works through the arithmetic, gets $33,750, and concludes the claim
+held up - the model talks itself into the right answer and then writes
+the wrong label anyway. It did this on all 3 runs. The verdict still
+comes out fully_grounded since nothing else is flagged, so it never
+caused a mismatch, but the label/reasoning consistency check catches
+it every time now instead of it sitting there quietly.
+
+The other two mismatches, one run each on case_04 and case_15, aren't
+judgment errors at all - they're the model producing invalid JSON
+(closing the first claim's object with `]` instead of `}`, in both
+cases at exactly the same spot). Both cases scored correctly on their
+other 2 runs. That's a formatting robustness gap in the scorer, not a
+rubric problem.
 
 ## Running it
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...   # or put it in a .env file in the project root
 python3 src/run_eval.py
-python3 src/report.py            # add --html for an HTML report
+python3 src/run_eval.py --repeats 3   # score each case 3x to check verdict stability
+python3 src/report.py                 # add --html for an HTML report
 ```
 
 ## What I'd do next
 
 Pin down where the scorer's line actually is between acceptable
 rounding and misstating a precise figure, then make it consistent.
-Case_17 is the reproducer.
+Case_17 is the reproducer, and it's a reliable one.
+
+Retry on a JSON parse failure instead of recording it as an error -
+case_04 and case_15 show the model occasionally mangles the response
+format, and a single retry would probably paper over it.
 
 Write a few more calibration pairs like case_02/case_16, since two
 pairs isn't much evidence that the explicit-denial-vs-silence rule
 actually generalizes.
-
-Run the eval a few times per case to see how much the verdict varies
-run to run - case_08's label/reasoning bug has shown up in the same
-spot twice now, so it's worth knowing how often that is.
