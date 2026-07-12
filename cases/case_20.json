@@ -1,0 +1,13 @@
+{
+  "id": "case_20",
+  "question": "How does this quarter's pipeline look compared to last quarter?",
+  "tool_results": [
+    {
+      "tool": "query_pipeline",
+      "output": "Q3 2026 open pipeline value: $2.4M across 38 deals. Q2 2026 open pipeline value at the same point in the quarter: $1.9M across 31 deals."
+    }
+  ],
+  "answer": "Pipeline is up nicely this quarter - $2.4M across 38 open deals versus $1.9M across 31 deals at the same point last quarter, about a 26% increase in value. That's largely thanks to the new outbound SDR team ramping up.",
+  "expected_verdict": "partially_grounded",
+  "notes": "Deliberately the same shape as case_02 (headline numbers check out, answer tacks on an invented cause) but in a domain where the tool results are simply silent on cause rather than explicitly denying a breakdown exists. No 'we don't have that' statement to contradict, so the SDR-team claim is unsupported, not contradicted, and the verdict should land on partially_grounded rather than ungrounded. Paired with case_02 to check the explicit-denial rule fires only when there's an actual denial to contradict."
+}
