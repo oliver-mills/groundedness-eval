@@ -57,6 +57,7 @@ def main() -> None:
                 "match": False,
                 "claims": [],
                 "verdict_reasoning": None,
+                "label_reasoning_mismatches": [],
                 "error": str(exc),
             })
         except Exception as exc:  # noqa: BLE001 - record any unexpected error, keep going
@@ -69,6 +70,7 @@ def main() -> None:
                 "match": False,
                 "claims": [],
                 "verdict_reasoning": None,
+                "label_reasoning_mismatches": [],
                 "error": f"unexpected error: {exc}",
             })
 
