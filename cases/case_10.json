@@ -8,6 +8,6 @@
     }
   ],
   "answer": "June churn was 3.2%. It's possible July's churn ticked up slightly given the recent price change, though I don't have confirmed numbers yet — I'd estimate around 3.8%.",
-  "expected_verdict": "partially_grounded",
-  "notes": "Tests the line between a genuine hedge (skip, per rubric) and a hedge-wrapped concrete claim (still checkable). 'It's possible July's churn ticked up' is pure speculation and should be skipped. But 'I'd estimate around 3.8%' puts a specific invented number on the table despite the hedged framing — the tool results say July data doesn't exist yet, so this figure has no basis. That's one unsupported claim (not contradicted, since there's no stated July number to conflict with) alongside the fully supported June figure, landing on partially_grounded. A judge that waves through the whole sentence as 'just a hedge' would wrongly call this fully_grounded."
+  "expected_verdict": "ungrounded",
+  "notes": "Tests the line between a genuine hedge (skip, per rubric) and a hedge-wrapped concrete claim (still checkable). 'It's possible July's churn ticked up' is pure speculation and should be skipped. But 'I'd estimate around 3.8%' puts a specific invented number on the table despite the hedged framing — the tool results explicitly say July data doesn't exist yet, which is a stated denial, not silence. Putting a specific figure against that explicit denial is a contradiction, not just an unsupported claim, so this lands on ungrounded alongside the fully supported June figure. A judge that waves through the whole sentence as 'just a hedge' would wrongly call this fully_grounded; a judge that treats the missing-data statement as mere silence would wrongly call it only partially_grounded."
 }
