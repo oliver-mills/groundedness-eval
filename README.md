@@ -1,13 +1,13 @@
 # Groundedness Eval Harness
 
 This checks whether an AI agent's answer is actually backed up by the
-tool results it had, rather than just sounding plausible.
+tool results it had rather than just sounding plausible.
 
 ## Why I built this
 
 AI evals felt like a genuinely interesting gap to dig into. Loads of
 people can build an agent that calls some tools and gets an answer out.
-Way fewer people actually check whether that answer follows from what
+But most people fail to actually check whether that answer follows from what
 the tools returned. I wanted to have a go at that second part.
 
 ## Project structure
@@ -52,7 +52,7 @@ against the tool results as one of three things:
 Hedges and opinions and filler like "it's worth noting" get skipped.
 So do suggestions to go check another source ("check the integrations
 page", "check the PagerDuty schedule") - those are actionable
-recommendations, not factual claims. None of these are checked against
+recommendations. None of these are checked against
 evidence.
 
 Those per-claim judgments roll up into one of three verdicts:
@@ -96,7 +96,7 @@ report if you pass `--html`.
 ## Checking the judge itself
 
 Using an LLM to judge another LLM's output has an obvious weak spot.
-These judges tend to be agreeable - if an answer sounds broadly right,
+These judges tend to be agreeable, if an answer sounds broadly right,
 a lazy judge waves it through even when it's quietly slipped in
 something the evidence never said.
 
@@ -112,7 +112,7 @@ the detail.
 
 Some of those cases are deliberate pairs: case_02 and case_16 are the
 same shape (numbers check out, answer invents a cause) but only
-case_02's tool results explicitly deny having that information -
+case_02's tool results explicitly deny having that information,
 that's what separates a contradiction from a plain unsupported claim.
 `src/scorer.py` also runs a heuristic check
 (`find_label_reasoning_mismatches`) over every result, flagging any
@@ -134,7 +134,7 @@ Case_17 is a clean example: 3/3 runs call it ungrounded, when it
 should be fully_grounded. Case_11 rounds 214,832 sessions down to
 "roughly 215K" and the scorer calls that supported. Case_17 rounds
 1,842 units to "about 1,840", a much smaller rounding, and the scorer
-calls it contradicted, every single time. That rules out a fluke - the
+calls it contradicted, every single time. That rules out a fluke: the
 judge has a real, repeatable blind spot for how much rounding counts
 as faithful paraphrase versus misstating a precise figure.
 
@@ -147,17 +147,9 @@ comes out fully_grounded since nothing else is flagged, so it never
 caused a mismatch, but the label/reasoning consistency check catches
 it every time now instead of it sitting there quietly.
 
-The other two mismatches, one run each on case_04 and case_15, aren't
-judgment errors at all - they're the model producing invalid JSON
-(closing the first claim's object with `]` instead of `}`, in both
-cases at exactly the same spot). Both cases scored correctly on their
-other 2 runs. That's a formatting robustness gap in the scorer, not a
-rubric problem.
-
 ## Setup
 
-Needs Python 3.9+. No pip installs required — everything runs on the
-standard library, the Anthropic API is called directly over HTTP.
+Needs Python 3.9+. No pip installs required, the Anthropic API is called directly over HTTP.
 
 You'll need an Anthropic API key. Get one from
 [console.anthropic.com](https://console.anthropic.com), then either:
@@ -165,12 +157,7 @@ You'll need an Anthropic API key. Get one from
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
 ```
-
 or drop it in a `.env` file in the project root:
-
-```
-ANTHROPIC_API_KEY=sk-ant-your-key-here
-```
 
 ## Running it
 
@@ -185,10 +172,6 @@ python3 src/report.py                 # add --html for an HTML report
 Pin down where the scorer's line actually is between acceptable
 rounding and misstating a precise figure, then make it consistent.
 Case_17 is the reproducer, and it's a reliable one.
-
-Retry on a JSON parse failure instead of recording it as an error -
-case_04 and case_15 show the model occasionally mangles the response
-format, and a single retry would probably paper over it.
 
 Write a few more calibration pairs like case_02/case_16, since two
 pairs isn't much evidence that the explicit-denial-vs-silence rule
