@@ -175,7 +175,6 @@ ANTHROPIC_API_KEY=sk-ant-your-key-here
 ## Running it
 
 ```bash
-export ANTHROPIC_API_KEY=sk-ant-...   # or put it in a .env file in the project root
 python3 src/run_eval.py
 python3 src/run_eval.py --repeats 3   # score each case 3x to check verdict stability
 python3 src/report.py                 # add --html for an HTML report
@@ -194,7 +193,3 @@ format, and a single retry would probably paper over it.
 Write a few more calibration pairs like case_02/case_16, since two
 pairs isn't much evidence that the explicit-denial-vs-silence rule
 actually generalizes.
-
-Run the eval a few times per case to see how much the verdict varies
-run to run - case_08's label/reasoning bug has shown up in the same
-spot twice now, so it's worth knowing how often that is.
