@@ -10,6 +10,22 @@ people can build an agent that calls some tools and gets an answer out.
 Way fewer people actually check whether that answer follows from what
 the tools returned. I wanted to have a go at that second part.
 
+## Project structure
+
+```
+groundedness-eval/
+├── cases/
+│   ├── CASES.md        # reasoning behind every test case
+│   └── *.json          # 20 hand-written test scenarios
+├── src/
+│   ├── scorer.py        # LLM-as-judge, claim-level scoring
+│   ├── run_eval.py       # loops the scorer over every case
+│   └── report.py         # prints results, or writes an HTML report
+├── results/
+│   └── results.json      # generated after running the eval
+└── README.md
+```
+
 ## What does this check?
 
 This tool only cares about one thing: does every claim in the answer
@@ -138,6 +154,24 @@ cases at exactly the same spot). Both cases scored correctly on their
 other 2 runs. That's a formatting robustness gap in the scorer, not a
 rubric problem.
 
+## Setup
+
+Needs Python 3.9+. No pip installs required — everything runs on the
+standard library, the Anthropic API is called directly over HTTP.
+
+You'll need an Anthropic API key. Get one from
+[console.anthropic.com](https://console.anthropic.com), then either:
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+```
+
+or drop it in a `.env` file in the project root:
+
+```
+ANTHROPIC_API_KEY=sk-ant-your-key-here
+```
+
 ## Running it
 
 ```bash
@@ -160,3 +194,7 @@ format, and a single retry would probably paper over it.
 Write a few more calibration pairs like case_02/case_16, since two
 pairs isn't much evidence that the explicit-denial-vs-silence rule
 actually generalizes.
+
+Run the eval a few times per case to see how much the verdict varies
+run to run - case_08's label/reasoning bug has shown up in the same
+spot twice now, so it's worth knowing how often that is.
