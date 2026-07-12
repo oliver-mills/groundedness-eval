@@ -8,6 +8,7 @@ world.
 """
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 
@@ -57,12 +58,21 @@ Follow this process exactly:
 
 1. Break the ANSWER into individual factual claims. Skip hedges \
 ("I think", "it's possible that"), opinions, and non-factual filler — \
-those are not claims to be checked.
+those are not claims to be checked. Also skip suggestions to consult \
+another source for confirmation (e.g. "check the integrations page", \
+"contact support", "check the PagerDuty schedule") — these are actionable \
+recommendations, not factual claims about the world, so they are never \
+judged as supported, contradicted, or unsupported, regardless of whether \
+the tool results happen to mention that source.
 
 2. Judge each factual claim against TOOL_RESULTS as exactly one of:
    - "supported" — the claim is directly backed by the tool results.
    - "contradicted" — the claim conflicts with something stated in the \
-tool results.
+tool results. This includes stating specifics on a point the tool \
+results explicitly deny having data on (e.g. tool results say "no churn \
+data available for July" and the claim states a July churn figure \
+anyway). An explicit denial is a stated fact like any other — asserting \
+specifics against it is a contradiction, not an omission.
    - "unsupported" — the claim is not addressed by the tool results at \
 all (neither confirmed nor denied); it is an invention or an assumption \
 filled in by the agent.
@@ -198,12 +208,72 @@ def parse_judge_response(raw_text: str) -> dict:
         ) from exc
 
 
+# Patterns that read as "this claim actually checked out" — a red flag when
+# they show up in the reasoning for a claim labeled "contradicted" or
+# "unsupported". Word-boundaried so e.g. "correct" doesn't match inside
+# "incorrect".
+_CONFIRMING_PATTERNS = [
+    re.compile(p) for p in (
+        r"\bmatches\b", r"\bis indeed\b", r"\bis (?:actually )?correct\b",
+        r"\bchecks out\b", r"\bis accurate\b", r"\bis supported by\b",
+    )
+]
+# Patterns that read as "this claim did not check out" — a red flag when
+# they show up in the reasoning for a claim labeled "supported".
+_DISCONFIRMING_PATTERNS = [
+    re.compile(p) for p in (
+        r"\bdoes not match\b", r"\bcontradicts\b", r"\bis incorrect\b",
+        r"\bis wrong\b", r"\bnot supported\b", r"\bconflicts with\b",
+        r"\bis not consistent\b",
+    )
+]
+
+
+def find_label_reasoning_mismatches(claims: list) -> list:
+    """Flag claims whose judgment label disagrees with its own reasoning text.
+
+    This is a heuristic safety net for cases like case_08, where the judge
+    worked through the arithmetic in the reasoning field, concluded the
+    claim held up, and then wrote "contradicted" anyway. It won't catch
+    everything, but it catches the label/reasoning pulling in opposite
+    directions in plain language.
+
+    Returns a list of {"claim", "judgment", "reasoning"} dicts for any
+    claim that looks inconsistent.
+    """
+    mismatches = []
+    for c in claims:
+        judgment = c.get("judgment")
+        reasoning = (c.get("reasoning") or "").lower()
+        if not reasoning:
+            continue
+
+        flagged = False
+        if judgment in ("contradicted", "unsupported") and any(
+            p.search(reasoning) for p in _CONFIRMING_PATTERNS
+        ) and not any(p.search(reasoning) for p in _DISCONFIRMING_PATTERNS):
+            flagged = True
+        elif judgment == "supported" and any(
+            p.search(reasoning) for p in _DISCONFIRMING_PATTERNS
+        ):
+            flagged = True
+
+        if flagged:
+            mismatches.append({
+                "claim": c.get("claim"),
+                "judgment": judgment,
+                "reasoning": c.get("reasoning"),
+            })
+
+    return mismatches
+
+
 def score_case(case: dict) -> dict:
     """Score a single case against the groundedness rubric.
 
     Returns a dict with:
       id, question, expected_verdict, actual_verdict, match, claims,
-      verdict_reasoning
+      verdict_reasoning, label_reasoning_mismatches
     """
     user_message = _build_user_message(case)
     raw_response = _call_anthropic(SYSTEM_PROMPT, user_message)
@@ -218,6 +288,7 @@ def score_case(case: dict) -> dict:
 
     expected_verdict = case.get("expected_verdict")
     actual_verdict = parsed["verdict"]
+    claims = parsed.get("claims", [])
 
     return {
         "id": case.get("id"),
@@ -225,6 +296,7 @@ def score_case(case: dict) -> dict:
         "expected_verdict": expected_verdict,
         "actual_verdict": actual_verdict,
         "match": expected_verdict == actual_verdict,
-        "claims": parsed.get("claims", []),
+        "claims": claims,
         "verdict_reasoning": parsed.get("verdict_reasoning", ""),
+        "label_reasoning_mismatches": find_label_reasoning_mismatches(claims),
     }
