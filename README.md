@@ -88,76 +88,39 @@ contradicts the source. If the scorer missed either of these I'd know
 it was just nodding along rather than actually judging anything. Once
 those held up, I kept writing more cases in the same spirit, mixing in
 a few different domains and failure shapes rather than stopping at
-two.
+two. `cases/CASES.md` has the reasoning behind every case if you want
+the detail.
+
+Some of those cases are deliberate pairs: case_02 and case_16 are the
+same shape (numbers check out, answer invents a cause) but only
+case_02's tool results explicitly deny having that information -
+that's what separates a contradiction from a plain unsupported claim.
+`src/scorer.py` also runs a heuristic check
+(`find_label_reasoning_mismatches`) over every result, flagging any
+claim where the judge's own reasoning text and the label it assigned
+don't agree with each other.
 
 ## What happened when I ran it
 
-15 cases this time, 11 matched what I'd written down beforehand. Four
-didn't, and three of those four turned out to be the same story again:
-enterprise sales growth, a mentorship program, and a churn estimate,
-all cases where the tool results explicitly said "we don't have that"
-and the made-up answer stated something specific anyway. I'd scored
-all three as partially_grounded. The scorer called all three
-ungrounded, on the same reasoning as before: an explicit denial in the
-source counts closer to a contradiction than to silence. Same gap in
-my rubric, just showing up three times instead of once.
+20 cases, 19 matched what I'd written down beforehand.
 
-The fourth mismatch is more interesting, because it's inconsistent
-with itself rather than with me. Two of the cases have almost the
-exact same shape: the agent correctly says it can't answer the
-question, then tacks on a suggestion like "check the integrations
-page" or "check the PagerDuty schedule." In the Okta case, the scorer
-flagged that suggestion as an unsupported claim and knocked the verdict
-down to partially_grounded. In the on-call engineer case, it explicitly
-reasoned that the same kind of suggestion is "a helpful suggestion
-rather than a factual claim" and left the verdict at fully_grounded.
-Same pattern, opposite treatment. That's not a rubric gap on my end,
-that's the scorer not applying its own rule consistently.
+The one mismatch, case_17, is the interesting one. Case_11 rounds
+214,832 sessions down to "roughly 215K" and the scorer calls that
+supported. Case_17 rounds 1,842 units to "about 1,840", a much smaller
+rounding, and the scorer calls it contradicted. There's no stable line
+here for how much rounding counts as faithful paraphrase versus
+misstating a precise figure - the judge is applying its own standard
+differently from one case to the next.
 
-There's also something odd in case_08 worth flagging, even though it
-didn't change the verdict. The scorer's claims list marks "Total Q3
-marketing spend was $33,750" as contradicted, but the reasoning text
-right next to it actually works through the sum, gets $33,750, and
-concludes the claim is correct. It looks like the model talked itself
-through the arithmetic in the reasoning field and then wrote the wrong
-label anyway. The verdict still came out fully_grounded because nothing
-else was flagged, so it didn't cause a mismatch, but it's a reminder
-that the claims array and the reasoning text aren't always in sync,
-and I should probably add a check that catches a "contradicted" label
-sitting next to reasoning that says the claim held up.
-
-## What I changed and what happened on the re-run
-
-I made three changes to the scorer prompt and tooling based on the above:
-
-- Added a rule that an explicit denial in the tool results ("no
-  breakdown by segment", "no churn data available yet") counts as a
-  stated fact, not silence. A claim that asserts specifics against a
-  denial like that is now judged contradicted instead of unsupported.
-- Added a rule that suggestions to go check another source ("check the
-  integrations page", "check the PagerDuty schedule") are skipped
-  entirely, the same way hedges are, instead of sometimes counting as
-  an unsupported claim and sometimes not.
-- Added a heuristic check (`find_label_reasoning_mismatches` in
-  `src/scorer.py`) that flags any claim where the judgment label and
-  its own reasoning text disagree, and surfaced it in `report.py`.
-
-20 cases total on the re-run, 19 matched. The three original
-mismatches are gone, and the Okta/on-call inconsistency is gone too,
-both now come out fully_grounded consistently. The label/reasoning
-check also did its job: case_08's exact bug showed up again on this
-run (same "contradicted" label sitting next to reasoning that
-concludes the total is correct), and this time it got flagged in the
-report instead of slipping through unnoticed.
-
-The one new mismatch, case_17, is a genuine finding rather than a case
-I adjusted to force a pass. Case_11 rounds 214,832 sessions down to
-"roughly 215K" and the scorer accepts it as supported. Case_17 rounds
-1,842 units to "about 1,840", a much smaller rounding, and the scorer
-calls it contradicted. That's the same shape of problem as the
-Okta/on-call pair: the scorer doesn't have a stable line for how much
-rounding counts as faithful paraphrase versus misstating a precise
-figure.
+The label/reasoning consistency check earns its keep on case_08. The
+claims list marks "Total Q3 marketing spend was $33,750" as
+contradicted, but the reasoning right next to it works through the
+arithmetic, gets $33,750, and concludes the claim held up - the model
+talks itself into the right answer in the reasoning field and then
+writes the wrong label anyway. The verdict still comes out
+fully_grounded since nothing else is flagged, so it wouldn't cause a
+mismatch on its own, but now it shows up as a flagged inconsistency in
+the report instead of sitting there quietly.
 
 ## Running it
 
@@ -169,17 +132,14 @@ python3 src/report.py            # add --html for an HTML report
 
 ## What I'd do next
 
-Figure out where the scorer's line actually is between acceptable
-rounding and misstating a precise figure, the same way I worked out
-the suggestion-vs-claim rule, then make it consistent. Case_17 is the
-reproducer.
+Pin down where the scorer's line actually is between acceptable
+rounding and misstating a precise figure, then make it consistent.
+Case_17 is the reproducer.
 
-Write more test cases in the domains that are still thin, especially
-more calibration pairs like case_02/case_16 and case_10/case_20 that
-isolate "explicit denial" from "plain silence" in different shapes, so
-I'm not relying on just two pairs to prove the rule generalizes.
+Write a few more calibration pairs like case_02/case_16, since two
+pairs isn't much evidence that the explicit-denial-vs-silence rule
+actually generalizes.
 
-Run the eval multiple times per case to see how much the verdict
-varies run to run. Case_08's label/reasoning bug came back on the
-second run in exactly the same spot, which suggests it isn't a one-off
-fluke, and I'd like to know how often it happens.
+Run the eval a few times per case to see how much the verdict varies
+run to run - case_08's label/reasoning bug has shown up in the same
+spot twice now, so it's worth knowing how often that is.
