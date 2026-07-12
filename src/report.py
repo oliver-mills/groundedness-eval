@@ -61,6 +61,13 @@ def print_case_detail(result: dict) -> None:
     else:
         print("  flagged claims: none")
 
+    mismatches = result.get("label_reasoning_mismatches", [])
+    if mismatches:
+        print(f"  label/reasoning mismatches ({len(mismatches)}):")
+        for m in mismatches:
+            print(f"    - [{m.get('judgment')}] {m.get('claim')}")
+            print(f"      reasoning reads as inconsistent: {m.get('reasoning')}")
+
     print()
 
 
@@ -69,12 +76,19 @@ def print_summary(results: list) -> None:
     errors = [r for r in results if r.get("error")]
     matched = [r for r in results if r.get("match")]
     mismatched = [r for r in results if not r.get("match") and not r.get("error")]
+    label_reasoning_issues = [r for r in results if r.get("label_reasoning_mismatches")]
 
     print("=== Summary ===")
-    print(f"Total cases:      {total}")
-    print(f"Matched expected: {len(matched)}")
-    print(f"Errors:           {len(errors)}")
-    print(f"Mismatched:       {len(mismatched)}")
+    print(f"Total cases:              {total}")
+    print(f"Matched expected:         {len(matched)}")
+    print(f"Errors:                   {len(errors)}")
+    print(f"Mismatched:               {len(mismatched)}")
+    print(f"Label/reasoning mismatch: {len(label_reasoning_issues)}")
+
+    if label_reasoning_issues:
+        print("\nCases with label/reasoning mismatches:")
+        for r in label_reasoning_issues:
+            print(f"  - {r.get('id')}: {len(r.get('label_reasoning_mismatches'))} claim(s)")
 
     if mismatched:
         print("\nMismatched cases:")
@@ -164,6 +178,21 @@ def _case_card_html(result: dict) -> str:
         else:
             body += '<p class="muted">No flagged claims.</p>'
 
+        mismatches = result.get("label_reasoning_mismatches", [])
+        if mismatches:
+            mismatch_items = []
+            for m in mismatches:
+                mismatch_items.append(
+                    f"<li>{_status_badge(m.get('judgment', 'unknown'), 'warning', '!')} "
+                    f"<span class='claim-text'>{_esc(m.get('claim', ''))}</span>"
+                    f"<div class='claim-reasoning'>{_esc(m.get('reasoning', ''))}</div></li>"
+                )
+            body += (
+                '<p class="muted" style="margin-top:12px;">'
+                "Label/reasoning mismatch — reasoning reads as inconsistent with the label:</p>"
+                f'<ul class="claims">{"".join(mismatch_items)}</ul>'
+            )
+
     return f"""
     <section class="case">
       <div class="case-head">
@@ -195,12 +224,19 @@ def build_html_report(results: list) -> str:
     matched = [r for r in results if r.get("match")]
     mismatched = [r for r in results if not r.get("match") and not r.get("error")]
 
+    label_reasoning_issues = [r for r in results if r.get("label_reasoning_mismatches")]
+
     tiles = "".join(
         [
             _stat_tile("Total cases", total, None),
             _stat_tile("Matched", len(matched), "good"),
             _stat_tile("Mismatched", len(mismatched), "good" if not mismatched else "critical"),
             _stat_tile("Errors", len(errors), "good" if not errors else "critical"),
+            _stat_tile(
+                "Label/reasoning issues",
+                len(label_reasoning_issues),
+                "good" if not label_reasoning_issues else "warning",
+            ),
         ]
     )
 
