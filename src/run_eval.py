@@ -5,6 +5,7 @@ Usage:
     export ANTHROPIC_API_KEY=sk-ant-...
     python3 src/run_eval.py
     python3 src/run_eval.py --repeats 3   # score each case 3x to check verdict stability
+    python3 src/run_eval.py --paraphrases # also score the reworded answers in each case
 """
 
 import argparse
@@ -32,6 +33,28 @@ def load_cases(cases_dir: str) -> list:
         with open(path, "r", encoding="utf-8") as f:
             cases.append(json.load(f))
     return cases
+
+
+def expand_paraphrases(cases: list) -> list:
+    """For each case with a "paraphrases" list, add an extra case per
+    paraphrase with the answer swapped out. Same tool results, same expected
+    verdict - the wording changed but the meaning didn't, so the verdict
+    shouldn't either.
+
+    The new cases get ids like case_17_p1 and a paraphrase_of field so the
+    report can group them back together.
+    """
+    expanded = []
+    for case in cases:
+        expanded.append(case)
+        for i, text in enumerate(case.get("paraphrases", []), start=1):
+            variant = dict(case)
+            variant["id"] = f"{case.get('id')}_p{i}"
+            variant["answer"] = text
+            variant["paraphrase_of"] = case.get("id")
+            variant.pop("paraphrases", None)
+            expanded.append(variant)
+    return expanded
 
 
 def _score_one_run(case: dict) -> dict:
@@ -117,10 +140,16 @@ def main() -> None:
         "--repeats", "-n", type=int, default=1,
         help="how many times to score each case, to check verdict stability (default: 1)",
     )
+    parser.add_argument(
+        "--paraphrases", action="store_true",
+        help="also score each case's hand-written paraphrases of the answer",
+    )
     args = parser.parse_args()
     repeats = max(1, args.repeats)
 
     cases = load_cases(CASES_DIR)
+    if args.paraphrases:
+        cases = expand_paraphrases(cases)
     print(f"Loaded {len(cases)} case(s) from {CASES_DIR}, {repeats} repeat(s) each\n")
 
     total_calls = len(cases) * repeats
@@ -149,6 +178,7 @@ def main() -> None:
             "id": case_id,
             "question": case.get("question"),
             "expected_verdict": expected,
+            "paraphrase_of": case.get("paraphrase_of"),
             "runs": runs,
             **summary,
         })

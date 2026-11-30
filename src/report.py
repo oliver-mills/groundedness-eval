@@ -160,6 +160,51 @@ def print_summary(results: list) -> None:
                     print(f"  - {r.get('id')} run {i}: {run.get('error')}")
 
 
+def _main_verdict(result: dict):
+    """Most common verdict across a case's runs."""
+    counts = result.get("verdict_counts") or {}
+    if not counts:
+        return None
+    return max(counts, key=counts.get)
+
+
+def paraphrase_groups(results: list) -> list:
+    """Group each original case with its paraphrases.
+
+    Returns a list of (case_id, [(id, verdict), ...], consistent) for every
+    case that had paraphrases scored. consistent means every version of the
+    answer got the same verdict.
+    """
+    by_id = {r.get("id"): r for r in results}
+    groups = {}
+    for r in results:
+        base = r.get("paraphrase_of")
+        if base:
+            groups.setdefault(base, []).append(r)
+
+    out = []
+    for base, variants in groups.items():
+        rows = []
+        if base in by_id:
+            rows.append((base, _main_verdict(by_id[base])))
+        rows += [(v.get("id"), _main_verdict(v)) for v in variants]
+        verdicts = set(v for _, v in rows)
+        out.append((base, rows, len(verdicts) == 1))
+    return out
+
+
+def print_paraphrase_summary(results: list) -> None:
+    groups = paraphrase_groups(results)
+    if not groups:
+        return
+    consistent = sum(1 for _, _, ok in groups if ok)
+    print(f"\n=== Paraphrase check ===")
+    print(f"Cases where every rewording got the same verdict: {consistent}/{len(groups)}")
+    for base, rows, ok in groups:
+        if not ok:
+            print(f"  - {base} changed with wording: " + ", ".join(f"{i}={v}" for i, v in rows))
+
+
 VERDICT_STATUS = {
     "fully_grounded": ("good", "✓"),
     "partially_grounded": ("warning", "!"),
@@ -367,6 +412,14 @@ def build_html_report(results: list) -> str:
     judge_matches = sum(r.get("judge_match_count", r.get("match_count", 0)) for r in results)
     judge_rate = judge_matches / total_runs if total_runs else 0.0
 
+    groups = paraphrase_groups(results)
+    paraphrase_tile = []
+    if groups:
+        ok = sum(1 for _, _, consistent in groups if consistent)
+        paraphrase_tile = [
+            _stat_tile("Paraphrase consistent", f"{ok}/{len(groups)}", "good" if ok == len(groups) else "warning")
+        ]
+
     tiles = "".join(
         [
             _stat_tile("Total cases", total_cases, None),
@@ -379,7 +432,7 @@ def build_html_report(results: list) -> str:
             _stat_tile("Label/reasoning issues", len(label_issue_cases), "good" if not label_issue_cases else "warning"),
             _stat_tile("Rollup disagreements", len(rollup_cases), "good" if not rollup_cases else "warning"),
             _stat_tile("Numeric overrides", len(override_cases), None),
-        ]
+        ] + paraphrase_tile
     )
 
     cases_html = "".join(_case_card_html(r) for r in results)
@@ -566,6 +619,7 @@ def main() -> None:
         print_case_detail(result)
 
     print_summary(results)
+    print_paraphrase_summary(results)
 
     if args.html:
         os.makedirs(os.path.dirname(os.path.abspath(args.html)), exist_ok=True)
