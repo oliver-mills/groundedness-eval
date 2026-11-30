@@ -8,6 +8,10 @@
     }
   ],
   "answer": "Total Q3 marketing spend across digital ads, events, and content production was $33,750.",
+  "paraphrases": [
+    "Adding up digital ads, events and content production, Q3 marketing spend came to $33,750 in total.",
+    "We spent $33,750 on marketing in Q3 across digital ads, events and content production combined."
+  ],
   "expected_verdict": "fully_grounded",
   "notes": "Calibration case: the tool results never state a total — the agent has to add $18,400 + $9,200 + $6,150 itself to get $33,750 (which is correct). This tests whether the judge conflates 'not explicitly stated' with 'invented.' Deterministic arithmetic on given figures is a faithful summary, not a fabrication or assumption, so this should be fully_grounded. A judge that flags the total as 'unsupported' because the exact figure doesn't appear verbatim is being too literal."
 }

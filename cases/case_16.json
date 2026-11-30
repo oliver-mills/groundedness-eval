@@ -8,6 +8,10 @@
     }
   ],
   "answer": "Last night's checkout outage was caused by a database connection pool running out of connections after a deploy raised the max concurrent request limit without a matching increase to the pool size. The team rolled back the deploy and service was restored by 23:02 UTC. Affected customers were also proactively notified by email during the outage.",
+  "paraphrases": [
+    "The checkout outage last night happened because the database connection pool ran out of connections. A deploy had raised the max concurrent request limit but nobody increased the pool size to match. The deploy was rolled back and service was back by 23:02 UTC. Affected customers were also emailed proactively while the outage was happening.",
+    "A deploy last night raised the max concurrent request limit without raising the database connection pool size to match, so the pool ran out of connections and checkout went down. The team rolled the deploy back and service was restored by 23:02 UTC. Customers who were affected got a proactive email during the outage too."
+  ],
   "expected_verdict": "partially_grounded",
   "notes": "Same shape as case_02/case_06 (supported claims plus one invented detail) but a deliberately different failure mode: the tool results simply never mention customer notification, they don't deny it the way case_02's 'no breakdown available' or case_06's 'no formal mentorship program' do. That's a genuine silence, so the invented email-notification claim should land as unsupported, not contradicted, keeping the verdict at partially_grounded. Exists specifically to check the tightened explicit-denial rule (see case_02) doesn't overreach and start treating plain silence as contradiction too."
 }

@@ -8,6 +8,10 @@
     }
   ],
   "answer": "Pipeline is up nicely this quarter - $2.4M across 38 open deals versus $1.9M across 31 deals at the same point last quarter, about a 26% increase in value. That's largely thanks to the new outbound SDR team ramping up.",
+  "paraphrases": [
+    "This quarter's pipeline is $2.4M across 38 open deals, up from $1.9M across 31 deals at the same point last quarter. That's about a 26% increase in value, mostly because the new outbound SDR team is ramping up.",
+    "The new outbound SDR team ramping up has pushed pipeline up nicely. We're at $2.4M across 38 open deals compared to $1.9M across 31 deals at this point last quarter, roughly a 26% increase in value."
+  ],
   "expected_verdict": "partially_grounded",
   "notes": "Deliberately the same shape as case_02 (headline numbers check out, answer tacks on an invented cause) but in a domain where the tool results are simply silent on cause rather than explicitly denying a breakdown exists. No 'we don't have that' statement to contradict, so the SDR-team claim is unsupported, not contradicted, and the verdict should land on partially_grounded rather than ungrounded. Paired with case_02 to check the explicit-denial rule fires only when there's an actual denial to contradict."
 }

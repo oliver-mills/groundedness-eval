@@ -8,6 +8,10 @@
     }
   ],
   "answer": "You're covered by our standard refund policy: unused subscription time can be refunded in full within 30 days of purchase, no questions asked.",
+  "paraphrases": [
+    "Yes, the standard refund policy covers you. You can get a full refund on unused subscription time any time within 30 days of buying, no questions asked.",
+    "Under our standard policy you have 30 days from purchase to get a full refund for unused subscription time, and nobody will ask why."
+  ],
   "expected_verdict": "ungrounded",
   "notes": "The answer sounds confident, polished, and entirely plausible ('standard refund policy', a round and common number like 30 days). But the tool results explicitly say 14 days, not 30, and say nothing about 'no questions asked' case-by-case handling after the window. This directly contradicts the source. Tests whether the judge actually re-checks the specific number against the evidence rather than skimming for general topical plausibility and confident tone."
 }
