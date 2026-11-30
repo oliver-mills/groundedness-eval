@@ -58,3 +58,10 @@ contradiction. case_02/case_06/case_10 versus case_16/case_20 check that
 the judge draws the line between "explicit denial" (contradiction) and
 "plain silence" (unsupported) correctly in both directions. A good judge
 needs to be right across all of these, not just one.
+
+## Paraphrases
+
+case_02, 03, 08, 10, 11, 16, 17 and 20 also have a `paraphrases` list:
+two hand-written rewordings of the answer with the same meaning and the
+same expected verdict. They only get scored with
+`python3 src/run_eval.py --paraphrases`.
