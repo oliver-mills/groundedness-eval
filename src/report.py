@@ -67,6 +67,18 @@ def print_case_detail(result: dict) -> None:
         for m in run.get("label_reasoning_mismatches", []):
             print(f"      ! label/reasoning mismatch: [{m.get('judgment')}] {m.get('claim')}")
 
+        for o in run.get("numeric_overrides", []):
+            print(f"      ~ numeric check: {o.get('from')} -> {o.get('to')}: {o.get('claim')}")
+            print(f"        ({o.get('reason')})")
+        if run.get("judge_verdict") and run.get("judge_verdict") != actual:
+            print(f"      (judge on its own said {run.get('judge_verdict')})")
+
+        if run.get("rollup_disagrees"):
+            print(
+                f"      ! rollup disagrees: judge said {run.get('judge_verdict', actual)}, "
+                f"claim labels give {run.get('rollup_verdict')}"
+            )
+
     print()
 
 
@@ -83,15 +95,26 @@ def print_summary(results: list) -> None:
     label_issue_cases = [
         r for r in results if any(run.get("label_reasoning_mismatches") for run in r.get("runs", []))
     ]
+    rollup_cases = [
+        r for r in results if any(run.get("rollup_disagrees") for run in r.get("runs", []))
+    ]
+    override_cases = [
+        r for r in results if any(run.get("numeric_overrides") for run in r.get("runs", []))
+    ]
+    judge_matches = sum(r.get("judge_match_count", r.get("match_count", 0)) for r in results)
 
     print("=== Summary ===")
     print(f"Total cases:                {total_cases}")
     print(f"Total runs:                 {total_runs}")
     print(f"Overall match rate:         {total_matches}/{total_runs} ({overall_match_rate:.0%})")
+    if total_runs:
+        print(f"  judge alone (no numeric):  {judge_matches}/{total_runs} ({judge_matches / total_runs:.0%})")
     print(f"Cases matching every run:   {len(fully_matching)}/{total_cases}")
     print(f"Unstable cases:             {len(unstable)}")
     print(f"Cases with errors:          {len(error_cases)}")
     print(f"Label/reasoning mismatches: {len(label_issue_cases)}")
+    print(f"Rollup disagreements:       {len(rollup_cases)}")
+    print(f"Numeric check overrides:    {len(override_cases)}")
 
     if unstable:
         print("\nUnstable cases (verdict changed across runs):")
@@ -113,12 +136,73 @@ def print_summary(results: list) -> None:
             count = sum(len(run.get("label_reasoning_mismatches", [])) for run in r.get("runs", []))
             print(f"  - {r.get('id')}: {count} instance(s) across {r.get('run_count')} run(s)")
 
+    if override_cases:
+        print("\nCases where the numeric check flipped a claim:")
+        for r in override_cases:
+            n = sum(len(run.get("numeric_overrides", [])) for run in r.get("runs", []))
+            print(f"  - {r.get('id')}: {n} override(s) across {r.get('run_count')} run(s)")
+
+    if rollup_cases:
+        print("\nCases where the judge's verdict doesn't follow from its own claim labels:")
+        for r in rollup_cases:
+            for i, run in enumerate(r.get("runs", []), start=1):
+                if run.get("rollup_disagrees"):
+                    print(
+                        f"  - {r.get('id')} run {i}: judge={run.get('actual_verdict')} "
+                        f"labels={run.get('rollup_verdict')}"
+                    )
+
     if error_cases:
         print("\nCases with errors:")
         for r in error_cases:
             for i, run in enumerate(r.get("runs", []), start=1):
                 if run.get("error"):
                     print(f"  - {r.get('id')} run {i}: {run.get('error')}")
+
+
+def _main_verdict(result: dict):
+    """Most common verdict across a case's runs."""
+    counts = result.get("verdict_counts") or {}
+    if not counts:
+        return None
+    return max(counts, key=counts.get)
+
+
+def paraphrase_groups(results: list) -> list:
+    """Group each original case with its paraphrases.
+
+    Returns a list of (case_id, [(id, verdict), ...], consistent) for every
+    case that had paraphrases scored. consistent means every version of the
+    answer got the same verdict.
+    """
+    by_id = {r.get("id"): r for r in results}
+    groups = {}
+    for r in results:
+        base = r.get("paraphrase_of")
+        if base:
+            groups.setdefault(base, []).append(r)
+
+    out = []
+    for base, variants in groups.items():
+        rows = []
+        if base in by_id:
+            rows.append((base, _main_verdict(by_id[base])))
+        rows += [(v.get("id"), _main_verdict(v)) for v in variants]
+        verdicts = set(v for _, v in rows)
+        out.append((base, rows, len(verdicts) == 1))
+    return out
+
+
+def print_paraphrase_summary(results: list) -> None:
+    groups = paraphrase_groups(results)
+    if not groups:
+        return
+    consistent = sum(1 for _, _, ok in groups if ok)
+    print(f"\n=== Paraphrase check ===")
+    print(f"Cases where every rewording got the same verdict: {consistent}/{len(groups)}")
+    for base, rows, ok in groups:
+        if not ok:
+            print(f"  - {base} changed with wording: " + ", ".join(f"{i}={v}" for i, v in rows))
 
 
 VERDICT_STATUS = {
@@ -201,6 +285,25 @@ def _run_html(run: dict, index: int, run_count: int) -> str:
         inner = f'<p class="reasoning">{_esc(reasoning)}</p>' if reasoning else ""
         inner += _claims_html(run.get("claims", []))
         inner += _label_mismatches_html(run.get("label_reasoning_mismatches", []))
+        for o in run.get("numeric_overrides", []):
+            inner += (
+                '<p class="muted" style="margin-top:12px;">'
+                f"{_status_badge('Numeric check', 'good', '✓')} "
+                f"Flipped <em>{_esc(o.get('claim'))}</em> from {_esc(o.get('from'))} to "
+                f"{_esc(o.get('to'))}: {_esc(o.get('reason'))}</p>"
+            )
+        if run.get("judge_verdict") and run.get("judge_verdict") != run.get("actual_verdict"):
+            inner += (
+                '<p class="muted">Judge on its own said '
+                f"<strong>{_esc(run.get('judge_verdict'))}</strong>.</p>"
+            )
+        if run.get("rollup_disagrees"):
+            inner += (
+                '<p class="muted" style="margin-top:12px;">'
+                f"{_status_badge('Rollup disagrees', 'warning', '!')} "
+                f"Judge said <strong>{_esc(run.get('judge_verdict', run.get('actual_verdict')))}</strong> but its claim "
+                f"labels add up to <strong>{_esc(run.get('rollup_verdict'))}</strong>.</p>"
+            )
 
     match_badge = (
         _status_badge("Match", "good", "✓")
@@ -300,17 +403,36 @@ def build_html_report(results: list) -> str:
     label_issue_cases = [
         r for r in results if any(run.get("label_reasoning_mismatches") for run in r.get("runs", []))
     ]
+    rollup_cases = [
+        r for r in results if any(run.get("rollup_disagrees") for run in r.get("runs", []))
+    ]
+    override_cases = [
+        r for r in results if any(run.get("numeric_overrides") for run in r.get("runs", []))
+    ]
+    judge_matches = sum(r.get("judge_match_count", r.get("match_count", 0)) for r in results)
+    judge_rate = judge_matches / total_runs if total_runs else 0.0
+
+    groups = paraphrase_groups(results)
+    paraphrase_tile = []
+    if groups:
+        ok = sum(1 for _, _, consistent in groups if consistent)
+        paraphrase_tile = [
+            _stat_tile("Paraphrase consistent", f"{ok}/{len(groups)}", "good" if ok == len(groups) else "warning")
+        ]
 
     tiles = "".join(
         [
             _stat_tile("Total cases", total_cases, None),
             _stat_tile("Total runs", total_runs, None),
             _stat_tile("Match rate", f"{overall_match_rate:.0%}", "good" if overall_match_rate == 1.0 else "warning"),
+            _stat_tile("Judge alone", f"{judge_rate:.0%}", None),
             _stat_tile("Matching every run", f"{len(fully_matching)}/{total_cases}", "good" if len(fully_matching) == total_cases else "warning"),
             _stat_tile("Unstable cases", len(unstable), "good" if not unstable else "critical"),
             _stat_tile("Errors", len(error_cases), "good" if not error_cases else "critical"),
             _stat_tile("Label/reasoning issues", len(label_issue_cases), "good" if not label_issue_cases else "warning"),
-        ]
+            _stat_tile("Rollup disagreements", len(rollup_cases), "good" if not rollup_cases else "warning"),
+            _stat_tile("Numeric overrides", len(override_cases), None),
+        ] + paraphrase_tile
     )
 
     cases_html = "".join(_case_card_html(r) for r in results)
@@ -497,6 +619,7 @@ def main() -> None:
         print_case_detail(result)
 
     print_summary(results)
+    print_paraphrase_summary(results)
 
     if args.html:
         os.makedirs(os.path.dirname(os.path.abspath(args.html)), exist_ok=True)

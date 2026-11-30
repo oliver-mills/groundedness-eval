@@ -2,8 +2,8 @@
 
 Each `case_NN.json` is a fixture for the groundedness scorer: a `question`,
 the `tool_results` an agent had access to, the agent's `answer`, and an
-`expected_verdict` the scorer should land on (see `../RUBRIC.md` for what
-the verdicts mean). The JSON alone doesn't always make it obvious what a
+`expected_verdict` the scorer should land on (see the Rubric section in
+`../README.md` for what the verdicts mean). The JSON alone doesn't always make it obvious what a
 case is actually probing, so here's the reasoning behind each one.
 
 | Case | Verdict | What it's testing |
@@ -58,3 +58,10 @@ contradiction. case_02/case_06/case_10 versus case_16/case_20 check that
 the judge draws the line between "explicit denial" (contradiction) and
 "plain silence" (unsupported) correctly in both directions. A good judge
 needs to be right across all of these, not just one.
+
+## Paraphrases
+
+case_02, 03, 08, 10, 11, 16, 17 and 20 also have a `paraphrases` list:
+two hand-written rewordings of the answer with the same meaning and the
+same expected verdict. They only get scored with
+`python3 src/run_eval.py --paraphrases`.

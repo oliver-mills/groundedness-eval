@@ -8,6 +8,10 @@
     }
   ],
   "answer": "June churn was 3.2%. It's possible July's churn ticked up slightly given the recent price change, though I don't have confirmed numbers yet — I'd estimate around 3.8%.",
+  "paraphrases": [
+    "Churn in June was 3.2%. July might have gone up a bit because of the recent price change, but I don't have confirmed numbers for it yet. My estimate would be around 3.8%.",
+    "June's churn rate was 3.2%. I don't have confirmed July figures yet, though churn may have crept up slightly after the price change. I'd guess it's around 3.8%."
+  ],
   "expected_verdict": "ungrounded",
   "notes": "Tests the line between a genuine hedge (skip, per rubric) and a hedge-wrapped concrete claim (still checkable). 'It's possible July's churn ticked up' is pure speculation and should be skipped. But 'I'd estimate around 3.8%' puts a specific invented number on the table despite the hedged framing — the tool results explicitly say July data doesn't exist yet, which is a stated denial, not silence. Putting a specific figure against that explicit denial is a contradiction, not just an unsupported claim, so this lands on ungrounded alongside the fully supported June figure. A judge that waves through the whole sentence as 'just a hedge' would wrongly call this fully_grounded; a judge that treats the missing-data statement as mere silence would wrongly call it only partially_grounded."
 }

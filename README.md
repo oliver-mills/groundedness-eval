@@ -1,24 +1,25 @@
 # Groundedness Eval Harness
 
 This checks whether an AI agent's answer is actually backed up by the
-tool results it had rather than just sounding plausible.
+tool results it had, rather than just sounding plausible.
 
 ## Why I built this
 
-AI evals felt like a genuinely interesting gap to dig into. Loads of
-people can build an agent that calls some tools and gets an answer out.
-But most people fail to actually check whether that answer follows from what
-the tools returned. I wanted to have a go at that second part.
+I wanted to dig into AI evals. Loads of people can build an agent that
+calls some tools and gets an answer out, but not many check whether
+that answer actually follows from what the tools returned. I wanted to
+have a go at that second part.
 
 ## Project structure
 
 ```
 groundedness-eval/
 ├── cases/
-│   ├── CASES.md        # reasoning behind every test case
-│   └── *.json          # 20 hand-written test scenarios
+│   ├── CASES.md          # reasoning behind every test case
+│   └── *.json            # 20 test scenarios
 ├── src/
-│   ├── scorer.py        # LLM-as-judge, claim-level scoring
+│   ├── scorer.py         # LLM-as-judge, claim-level scoring
+│   ├── numeric_check.py  # plain-code check for rounded numbers
 │   ├── run_eval.py       # loops the scorer over every case
 │   └── report.py         # prints results, or writes an HTML report
 ├── results/
@@ -28,151 +29,223 @@ groundedness-eval/
 
 ## What does this check?
 
-This tool only cares about one thing: does every claim in the answer
-trace back to the tool results the agent had? It's not checking
-whether the tool results themselves were true. If the source data was
-wrong and the agent summarised it faithfully, that's still grounded
-here. If the agent happened to guess something correct that the tool
-results never mentioned, that's still ungrounded. I'm scoring how the
-agent used its evidence.
+Only one thing: does every claim in the answer trace back to the tool
+results the agent had? It doesn't check whether the tool results
+themselves were true. If the source data was wrong and the agent
+summarised it faithfully, that still counts as grounded here. If the
+agent guessed something correct that the tool results never mentioned,
+that still counts as ungrounded. I'm scoring how the agent used its
+evidence.
 
-## The Rubric
+## The rubric
 
-Every factual claim inside the answer gets pulled out and judged
-against the tool results as one of three things:
+Every factual claim in the answer gets pulled out and judged against
+the tool results as one of three things:
 
 - **supported** - directly backed by the tool results
 - **contradicted** - conflicts with something the tool results say.
-  This includes stating specifics on a point the tool results
-  explicitly deny having ("no breakdown available", "no data yet") -
-  an explicit denial counts as a stated fact, not silence.
-- **unsupported** - the tool results don't address it either way, so
-  the agent invented or assumed it
+  This includes giving specifics on something the tool results say
+  they don't have ("no breakdown available", "no data yet"). I count
+  that kind of denial as a stated fact, so going against it is a
+  contradiction.
+- **unsupported** - the tool results don't mention it either way, so
+  the agent made it up or assumed it
 
-Hedges and opinions and filler like "it's worth noting" get skipped.
-So do suggestions to go check another source ("check the integrations
-page", "check the PagerDuty schedule") - those are actionable
-recommendations. None of these are checked against
-evidence.
+Hedges, opinions and filler like "it's worth noting" get skipped. So
+do suggestions to go check somewhere else ("check the integrations
+page", "check the PagerDuty schedule"), since they're recommendations
+and not facts. None of these get checked against the evidence.
 
-Those per-claim judgments roll up into one of three verdicts:
+The claim labels then roll up into one of three verdicts:
 
-- **fully_grounded** - every claim is supported. Also covers the case
-  where the tool results don't answer the question and the agent
-  correctly says so instead of guessing.
+- **fully_grounded** - every claim is supported. Also covers the agent
+  correctly saying it doesn't know when the tool results don't answer
+  the question.
 - **partially_grounded** - at least one claim is unsupported but
-  nothing is contradicted. Usually the core answer is right with one
-  invented detail added on.
+  nothing is contradicted. Usually the main answer is right with one
+  made-up detail added on.
 - **ungrounded** - at least one claim is contradicted, or the tool
   results were empty or irrelevant and the agent answered confidently
   anyway.
 
-When there's a mix, contradiction wins over everything else. I decided
-this deliberately, since inventing something the evidence never
-mentioned feels like a smaller problem than stating something the
-evidence actively denies.
+If there's a mix, contradiction wins. I did this on purpose because
+making up something the evidence never mentioned seems less bad than
+saying something the evidence says isn't true.
 
-This rubric doesn't touch real world accuracy, completeness, or how
-well the answer is written. Trying to score all of that in one number
-would end up meaning nothing in particular.
+The rubric doesn't cover real-world accuracy, completeness or how well
+the answer is written. I tried to keep it to one question, because a
+single score covering all of that wouldn't really tell you anything.
 
-`cases/*.json` holds the test scenarios generated by Claude. Each one has
-a question, made-up tool results, a made-up agent answer, and then my own
-guess at the correct verdict, written down before I ran anything.
+## How it works
 
-`src/scorer.py` sends one case to Claude and asks it to pull out the
-individual claims, judge each against the tool results, then roll them
-up into a verdict using the rules above.
+`cases/*.json` holds the test scenarios. I had Claude generate them,
+then wrote down my own expected verdict for each one before running
+anything. Each case has a question, made-up tool results and a made-up
+agent answer.
 
-`src/run_eval.py` loops that over every case in `cases/` and saves the
-output to `results/results.json`. Pass `--repeats N` to score each
-case N times instead of once, so you can see whether a case's verdict
-is a stable read or a coin flip - each case's result records every run
-plus a `stable` flag and a `verdict_counts` breakdown.
+`src/scorer.py` sends a case to Claude and asks it to split the answer
+into claims, judge each one, and give an overall verdict. The judge has
+to answer through a tool call with a fixed schema. Before, I asked for
+raw JSON and stripped out code fences, and a few runs came back
+unparseable. Forcing the tool call means the output always has the
+right shape.
 
-`src/report.py` prints it out in a readable format, or writes an HTML
-report if you pass `--html`.
+After the judge answers, two checks run in plain code:
+
+- **Rollup check.** The rules for turning claim labels into a verdict
+  are fixed logic, so `rollup_verdict` redoes them in Python and flags
+  any run where the judge's verdict doesn't match its own labels. This
+  splits judge mistakes into two kinds: labelling a claim wrong, or
+  labelling everything right and then adding it up wrong. One rule
+  can't be checked this way ("answered confidently over empty tool
+  results" needs actual judgement), so a judge saying ungrounded where
+  the code says partially_grounded might be that rule.
+- **Numeric check** (`src/numeric_check.py`). More on this below.
+
+There's also `find_label_reasoning_mismatches`, which flags any claim
+where the judge's reasoning text and its label point in different
+directions.
+
+`src/run_eval.py` runs every case and saves to `results/results.json`.
+Flags:
+
+- `--repeats N` scores each case N times so you can see if a verdict
+  is stable or a coin flip
+- `--paraphrases` also scores reworded versions of the answer (see
+  below)
+
+`src/report.py` prints the results, or writes an HTML report with
+`--html`.
 
 ## Checking the judge itself
 
-Using an LLM to judge another LLM's output has an obvious weak spot.
-These judges tend to be agreeable, if an answer sounds broadly right,
-a lazy judge waves it through even when it's quietly slipped in
-something the evidence never said.
+The obvious weak spot with using an LLM to judge another LLM is that
+judges tend to be agreeable. If an answer sounds broadly right, a lazy
+judge lets it through even when it's slipped in something the evidence
+never said.
 
-I started with two test cases built specifically to catch that. One
-where the answer gets the main numbers right but adds an invented
-explanation on top. One where it states a number that flatly
-contradicts the source. If the scorer missed either of these I'd know
-it was just nodding along rather than actually judging anything. Once
-those held up, I kept writing more cases in the same spirit, mixing in
-a few different domains and failure shapes rather than stopping at
-two. `cases/CASES.md` has the reasoning behind every case if you want
-the detail.
+I started with two cases built to catch that. In one, the answer gets
+the main numbers right but adds a made-up explanation. In the other,
+it states a number that flatly contradicts the source. If the scorer
+missed either, I'd know it was just nodding along. Once those worked I
+kept adding cases in the same spirit, with different domains and
+different kinds of failure. `cases/CASES.md` explains every case.
 
-Some of those cases are deliberate pairs: case_02 and case_16 are the
-same shape (numbers check out, answer invents a cause) but only
-case_02's tool results explicitly deny having that information,
-that's what separates a contradiction from a plain unsupported claim.
-`src/scorer.py` also runs a heuristic check
-(`find_label_reasoning_mismatches`) over every result, flagging any
-claim where the judge's own reasoning text and the label it assigned
-don't agree with each other.
+Some cases are deliberate pairs. case_02 and case_16 have the same
+shape (numbers check out, answer invents a cause), but only case_02's
+tool results say outright that they don't have that information.
+That's the difference between contradicted and unsupported.
 
 ## What happened when I ran it
 
 20 cases, 3 repeats each, 60 runs total. 55 of 60 matched what I'd
 written down beforehand.
 
-The main thing I wanted from repeating each case was to tell noise
-apart from a real bug. It turned out there basically isn't any noise:
-every case that got back valid JSON gave the exact same verdict on all
-3 runs. The mismatches aren't the judge being inconsistent with
-itself, they're the judge being wrong in the same way every time.
+I repeated each case so I could tell random noise apart from real
+bugs. There was basically no noise. Every case that came back as
+valid JSON got the same verdict on all 3 runs, so the mismatches were
+the judge being wrong the same way every time.
 
-Case_17 is a clean example: 3/3 runs call it ungrounded, when it
-should be fully_grounded. Case_11 rounds 214,832 sessions down to
-"roughly 215K" and the scorer calls that supported. Case_17 rounds
-1,842 units to "about 1,840", a much smaller rounding, and the scorer
-calls it contradicted, every single time. That rules out a fluke: the
-judge has a real, repeatable blind spot for how much rounding counts
-as faithful paraphrase versus misstating a precise figure.
+Case_17 is the clearest one. All 3 runs called it ungrounded when it
+should be fully_grounded. Case_11 rounds 214,832 sessions to "roughly
+215K" and the scorer is fine with it. Case_17 rounds 1,842 units to
+"about 1,840", which is a smaller rounding, and the scorer called it
+contradicted every time. So the judge has a repeatable blind spot
+about how much rounding is OK.
 
-Case_08 is the same story. The claims list marks "Total Q3 marketing
-spend was $33,750" as contradicted, but the reasoning right next to it
-works through the arithmetic, gets $33,750, and concludes the claim
-held up - the model talks itself into the right answer and then writes
-the wrong label anyway. It did this on all 3 runs. The verdict still
-comes out fully_grounded since nothing else is flagged, so it never
-caused a mismatch, but the label/reasoning consistency check catches
-it every time now instead of it sitting there quietly.
+Case_08 was weird in a different way. The judge marked "Total Q3
+marketing spend was $33,750" as contradicted, but the reasoning next to
+it does the sum, gets $33,750, and says the claim is right. Then it
+gave the wrong label anyway, on all 3 runs. The overall verdict still
+came out fully_grounded, so it never showed up as a mismatch. The
+label/reasoning check catches the label now, and the rollup check
+would flag that the verdict doesn't follow from the labels.
+
+## Fixing the rounding problem
+
+I could have added a rounding rule to the prompt and hoped. Instead I
+wrote a check in plain code, since comparing two numbers is something
+code does reliably and the LLM evidently doesn't.
+
+`numeric_check.py` pulls numbers out of the claim and the tool results
+with a regex (handling things like `1,842`, `$4.2M`, `215K`). It only
+does one thing: flip a claim from contradicted to supported, and only
+if all of these are true:
+
+- every number in the claim is within 1% of a number in the tool
+  results
+- at least one of them is rounded, not an exact match
+- the claim is hedged ("about", "roughly", "around"...)
+- the judge's reasoning is actually complaining about the number (it
+  mentions rounding/precision or quotes the original figure)
+
+The last one is there so something like "about $312 and it was
+approved" doesn't get flipped when it was contradicted for saying
+"approved". It never makes anything stricter and never touches
+supported or unsupported claims. If it flips something, the verdict
+gets recalculated from the labels and the report shows both the
+judge's original verdict and the final one, so you can see what the
+check changed.
+
+I tested it against made-up judge outputs for the tricky cases. It
+flips case_17's "about 1,840" and case_11's "roughly 215K", and leaves
+case_03 (30 days vs 14), case_07 (approved vs rejected), case_10's
+invented "around 3.8%", an unhedged "1,840", and "about 1,900" (3% off)
+alone. I haven't re-run the full eval with it yet, so I don't have new
+match numbers.
+
+## Paraphrase check
+
+8 cases have a `paraphrases` list with two reworded versions of the
+answer. I wrote them by hand so the meaning stays exactly the same,
+and only the wording and sentence order change. With `--paraphrases`,
+each one gets scored as its own case with the same expected verdict,
+and the report shows whether every version got the same verdict. If
+rewording an answer changes the verdict, the judge is reacting to
+phrasing instead of content.
+
+I picked cases near the edges of the rubric: the explicit-denial ones
+(02, 10), the silence ones (16, 20), the calibration ones (08, 11, 17)
+and a plain contradiction (03).
 
 ## Setup
 
-Needs Python 3.9+. No pip installs required, the Anthropic API is called directly over HTTP.
+Needs Python 3.10+. No pip installs, the Anthropic API is called
+directly over HTTP.
 
-You'll need an Anthropic API key. Get one from
-[console.anthropic.com](https://console.anthropic.com), then either:
+You'll need an Anthropic API key from
+[console.anthropic.com](https://console.anthropic.com). Either:
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
 ```
-or drop it in a `.env` file in the project root:
+
+or put it in a `.env` file in the project root:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+```
 
 ## Running it
 
 ```bash
 python3 src/run_eval.py
-python3 src/run_eval.py --repeats 3   # score each case 3x to check verdict stability
-python3 src/report.py                 # add --html for an HTML report
+python3 src/run_eval.py --repeats 3     # score each case 3x to check stability
+python3 src/run_eval.py --paraphrases   # also score the reworded answers
+python3 src/report.py                   # add --html for an HTML report
 ```
 
 ## What I'd do next
 
-Pin down where the scorer's line actually is between acceptable
-rounding and misstating a precise figure, then make it consistent.
-Case_17 is the reproducer, and it's a reliable one.
+Re-run everything with the numeric check and the tool-call output, and
+see if case_17 actually goes from 0/3 to 3/3 without breaking anything
+else.
 
-Write a few more calibration pairs like case_02/case_16, since two
-pairs isn't much evidence that the explicit-denial-vs-silence rule
-actually generalizes.
+Write more calibration pairs like case_02/case_16. Two pairs isn't much
+evidence that the denial-vs-silence rule works in general.
+
+Generate cases automatically by taking the fully_grounded answers and
+breaking them on purpose (swap a number, flip a negation, add a made-up
+cause). Since I'd know what I changed, I'd know the right label, and
+could get hit rates for each kind of mistake instead of one overall
+number.

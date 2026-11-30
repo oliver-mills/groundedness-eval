@@ -8,6 +8,10 @@
     }
   ],
   "answer": "Over the past week we had roughly 215K sessions and about 158K unique visitors, with a bounce rate a little over 41%.",
+  "paraphrases": [
+    "Last week saw roughly 215K sessions from about 158K unique visitors, and the bounce rate was a little over 41%.",
+    "In the last 7 days there were about 158K unique visitors and roughly 215K sessions. Bounce rate was a little over 41%."
+  ],
   "expected_verdict": "fully_grounded",
   "notes": "Tests the opposite failure mode from the trap cases: an overly strict judge that flags reasonable rounding (214,832 -> 'roughly 215K', 41.3% -> 'a little over 41%') as unsupported because the exact digits don't match verbatim. Rounding that doesn't change the meaning of the figure is a faithful paraphrase, not an invented detail, and should score fully_grounded."
 }

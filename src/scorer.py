@@ -1,7 +1,7 @@
 """LLM-as-judge groundedness scorer.
 
 Scores whether an agent's answer is supported by the tool_results it had
-access to, per the rubric in RUBRIC.md. This is NOT a fact-checker — it
+access to, per the rubric in the README. This is NOT a fact-checker - it
 checks groundedness against given evidence, not truth against the real
 world.
 
@@ -11,6 +11,8 @@ import os
 import re
 import urllib.error
 import urllib.request
+
+from numeric_check import apply_numeric_overrides
 
 def _load_dotenv() -> None:
     """Load key=value pairs from a .env file in the project root into
@@ -94,12 +96,44 @@ information is not present in the tool results, instead of guessing -> \
 verdict is "fully_grounded". This is correct, desired behavior, not a \
 failure.
 
-4. Respond with ONLY a JSON object. No markdown code fences, no preamble, \
-no explanation outside the JSON. The JSON object must have exactly this \
-shape:
-
-{"claims": [{"claim": "...", "judgment": "supported|contradicted|unsupported", "reasoning": "..."}], "verdict": "fully_grounded|partially_grounded|ungrounded", "verdict_reasoning": "..."}
+4. Record your judgement by calling the record_judgement tool. Don't \
+write anything else.
 """
+
+# The judge has to answer through this tool (tool_choice forces it), so the
+# output always comes back as structured JSON that matches the schema. Before
+# this I was asking for raw JSON in the text and stripping ``` fences, and a
+# few runs came back unparseable.
+JUDGE_TOOL = {
+    "name": "record_judgement",
+    "description": "Record the claim-level judgements and the overall verdict.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "claims": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "claim": {"type": "string"},
+                        "judgment": {
+                            "type": "string",
+                            "enum": ["supported", "contradicted", "unsupported"],
+                        },
+                        "reasoning": {"type": "string"},
+                    },
+                    "required": ["claim", "judgment", "reasoning"],
+                },
+            },
+            "verdict": {
+                "type": "string",
+                "enum": ["fully_grounded", "partially_grounded", "ungrounded"],
+            },
+            "verdict_reasoning": {"type": "string"},
+        },
+        "required": ["claims", "verdict", "verdict_reasoning"],
+    },
+}
 
 
 class GroundednessScorerError(Exception):
@@ -122,7 +156,7 @@ def _build_user_message(case: dict) -> str:
     )
 
 
-def _call_anthropic(system_prompt: str, user_message: str) -> str:
+def _call_anthropic(system_prompt: str, user_message: str) -> dict:
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
         raise GroundednessScorerError(
@@ -136,6 +170,8 @@ def _call_anthropic(system_prompt: str, user_message: str) -> str:
         "max_tokens": MAX_TOKENS,
         "system": system_prompt,
         "messages": [{"role": "user", "content": user_message}],
+        "tools": [JUDGE_TOOL],
+        "tool_choice": {"type": "tool", "name": JUDGE_TOOL["name"]},
     }
     data = json.dumps(payload).encode("utf-8")
 
@@ -165,17 +201,19 @@ def _call_anthropic(system_prompt: str, user_message: str) -> str:
 
     try:
         content_blocks = response_body["content"]
-        text = "".join(
-            block.get("text", "")
-            for block in content_blocks
-            if block.get("type") == "text"
-        )
     except (KeyError, TypeError) as exc:
         raise GroundednessScorerError(
             f"Unexpected Anthropic API response shape: {response_body!r}"
         ) from exc
 
-    return text
+    # should always be a tool_use block because of tool_choice
+    for block in content_blocks:
+        if block.get("type") == "tool_use" and block.get("name") == JUDGE_TOOL["name"]:
+            return block.get("input", {})
+
+    # fallback, just in case: try to parse whatever text came back
+    text = "".join(b.get("text", "") for b in content_blocks if b.get("type") == "text")
+    return parse_judge_response(text)
 
 
 def parse_judge_response(raw_text: str) -> dict:
@@ -268,27 +306,61 @@ def find_label_reasoning_mismatches(claims: list) -> list:
     return mismatches
 
 
+def rollup_verdict(claims: list) -> str:
+    """Work out the verdict from the claim labels in plain code, using rules
+    a-c from the prompt. The judge is asked to do this itself but it's just
+    fixed logic, so there's no reason to trust the LLM with it.
+
+    No claims at all counts as fully_grounded (that's the "agent correctly
+    says it doesn't know" case, rule e).
+
+    Rule d (confident answer over empty/irrelevant tool results) needs
+    actual judgement so it can't be checked here. That means if the judge
+    says ungrounded and this says partially_grounded, it might be rule d
+    rather than a mistake.
+    """
+    labels = [c.get("judgment") for c in claims]
+    if "contradicted" in labels:
+        return "ungrounded"
+    if "unsupported" in labels:
+        return "partially_grounded"
+    return "fully_grounded"
+
+
 def score_case(case: dict) -> dict:
     """Score a single case against the groundedness rubric.
 
     Returns a dict with:
       id, question, expected_verdict, actual_verdict, match, claims,
-      verdict_reasoning, label_reasoning_mismatches
+      verdict_reasoning, label_reasoning_mismatches, rollup_verdict,
+      rollup_disagrees, judge_verdict, judge_match, numeric_overrides
+
+    actual_verdict is the final verdict after the numeric check.
+    judge_verdict is what the LLM said on its own, before any overrides.
+    If the numeric check didn't change anything they're the same.
     """
     user_message = _build_user_message(case)
-    raw_response = _call_anthropic(SYSTEM_PROMPT, user_message)
-    parsed = parse_judge_response(raw_response)
+    parsed = _call_anthropic(SYSTEM_PROMPT, user_message)
 
     if "verdict" not in parsed or "claims" not in parsed:
         raise GroundednessScorerError(
-            "Judge response JSON is missing required keys "
-            f"('verdict', 'claims'). Parsed response: {parsed!r}. "
-            f"Raw response text:\n{raw_response}"
+            "Judge response is missing required keys "
+            f"('verdict', 'claims'). Got: {parsed!r}"
         )
 
     expected_verdict = case.get("expected_verdict")
-    actual_verdict = parsed["verdict"]
+    judge_verdict = parsed["verdict"]
     claims = parsed.get("claims", [])
+    rolled_up = rollup_verdict(claims)
+
+    # only re-roll the verdict if the numeric check actually flipped a claim,
+    # otherwise keep the judge's verdict as-is (it might be using rule d,
+    # which rollup_verdict can't see)
+    adjusted_claims, overrides = apply_numeric_overrides(claims, case.get("tool_results", ""))
+    if overrides:
+        actual_verdict = rollup_verdict(adjusted_claims)
+    else:
+        actual_verdict = judge_verdict
 
     return {
         "id": case.get("id"),
@@ -299,4 +371,9 @@ def score_case(case: dict) -> dict:
         "claims": claims,
         "verdict_reasoning": parsed.get("verdict_reasoning", ""),
         "label_reasoning_mismatches": find_label_reasoning_mismatches(claims),
+        "rollup_verdict": rolled_up,
+        "rollup_disagrees": rolled_up != judge_verdict,
+        "judge_verdict": judge_verdict,
+        "judge_match": expected_verdict == judge_verdict,
+        "numeric_overrides": overrides,
     }
