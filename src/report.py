@@ -67,6 +67,12 @@ def print_case_detail(result: dict) -> None:
         for m in run.get("label_reasoning_mismatches", []):
             print(f"      ! label/reasoning mismatch: [{m.get('judgment')}] {m.get('claim')}")
 
+        if run.get("rollup_disagrees"):
+            print(
+                f"      ! rollup disagrees: judge said {actual}, "
+                f"claim labels give {run.get('rollup_verdict')}"
+            )
+
     print()
 
 
@@ -83,6 +89,9 @@ def print_summary(results: list) -> None:
     label_issue_cases = [
         r for r in results if any(run.get("label_reasoning_mismatches") for run in r.get("runs", []))
     ]
+    rollup_cases = [
+        r for r in results if any(run.get("rollup_disagrees") for run in r.get("runs", []))
+    ]
 
     print("=== Summary ===")
     print(f"Total cases:                {total_cases}")
@@ -92,6 +101,7 @@ def print_summary(results: list) -> None:
     print(f"Unstable cases:             {len(unstable)}")
     print(f"Cases with errors:          {len(error_cases)}")
     print(f"Label/reasoning mismatches: {len(label_issue_cases)}")
+    print(f"Rollup disagreements:       {len(rollup_cases)}")
 
     if unstable:
         print("\nUnstable cases (verdict changed across runs):")
@@ -112,6 +122,16 @@ def print_summary(results: list) -> None:
         for r in label_issue_cases:
             count = sum(len(run.get("label_reasoning_mismatches", [])) for run in r.get("runs", []))
             print(f"  - {r.get('id')}: {count} instance(s) across {r.get('run_count')} run(s)")
+
+    if rollup_cases:
+        print("\nCases where the judge's verdict doesn't follow from its own claim labels:")
+        for r in rollup_cases:
+            for i, run in enumerate(r.get("runs", []), start=1):
+                if run.get("rollup_disagrees"):
+                    print(
+                        f"  - {r.get('id')} run {i}: judge={run.get('actual_verdict')} "
+                        f"labels={run.get('rollup_verdict')}"
+                    )
 
     if error_cases:
         print("\nCases with errors:")
@@ -201,6 +221,13 @@ def _run_html(run: dict, index: int, run_count: int) -> str:
         inner = f'<p class="reasoning">{_esc(reasoning)}</p>' if reasoning else ""
         inner += _claims_html(run.get("claims", []))
         inner += _label_mismatches_html(run.get("label_reasoning_mismatches", []))
+        if run.get("rollup_disagrees"):
+            inner += (
+                '<p class="muted" style="margin-top:12px;">'
+                f"{_status_badge('Rollup disagrees', 'warning', '!')} "
+                f"Judge said <strong>{_esc(run.get('actual_verdict'))}</strong> but its claim "
+                f"labels add up to <strong>{_esc(run.get('rollup_verdict'))}</strong>.</p>"
+            )
 
     match_badge = (
         _status_badge("Match", "good", "✓")
@@ -300,6 +327,9 @@ def build_html_report(results: list) -> str:
     label_issue_cases = [
         r for r in results if any(run.get("label_reasoning_mismatches") for run in r.get("runs", []))
     ]
+    rollup_cases = [
+        r for r in results if any(run.get("rollup_disagrees") for run in r.get("runs", []))
+    ]
 
     tiles = "".join(
         [
@@ -310,6 +340,7 @@ def build_html_report(results: list) -> str:
             _stat_tile("Unstable cases", len(unstable), "good" if not unstable else "critical"),
             _stat_tile("Errors", len(error_cases), "good" if not error_cases else "critical"),
             _stat_tile("Label/reasoning issues", len(label_issue_cases), "good" if not label_issue_cases else "warning"),
+            _stat_tile("Rollup disagreements", len(rollup_cases), "good" if not rollup_cases else "warning"),
         ]
     )
 

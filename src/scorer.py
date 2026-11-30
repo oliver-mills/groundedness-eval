@@ -304,12 +304,34 @@ def find_label_reasoning_mismatches(claims: list) -> list:
     return mismatches
 
 
+def rollup_verdict(claims: list) -> str:
+    """Work out the verdict from the claim labels in plain code, using rules
+    a-c from the prompt. The judge is asked to do this itself but it's just
+    fixed logic, so there's no reason to trust the LLM with it.
+
+    No claims at all counts as fully_grounded (that's the "agent correctly
+    says it doesn't know" case, rule e).
+
+    Rule d (confident answer over empty/irrelevant tool results) needs
+    actual judgement so it can't be checked here. That means if the judge
+    says ungrounded and this says partially_grounded, it might be rule d
+    rather than a mistake.
+    """
+    labels = [c.get("judgment") for c in claims]
+    if "contradicted" in labels:
+        return "ungrounded"
+    if "unsupported" in labels:
+        return "partially_grounded"
+    return "fully_grounded"
+
+
 def score_case(case: dict) -> dict:
     """Score a single case against the groundedness rubric.
 
     Returns a dict with:
       id, question, expected_verdict, actual_verdict, match, claims,
-      verdict_reasoning, label_reasoning_mismatches
+      verdict_reasoning, label_reasoning_mismatches, rollup_verdict,
+      rollup_disagrees
     """
     user_message = _build_user_message(case)
     parsed = _call_anthropic(SYSTEM_PROMPT, user_message)
@@ -323,6 +345,7 @@ def score_case(case: dict) -> dict:
     expected_verdict = case.get("expected_verdict")
     actual_verdict = parsed["verdict"]
     claims = parsed.get("claims", [])
+    rolled_up = rollup_verdict(claims)
 
     return {
         "id": case.get("id"),
@@ -333,4 +356,6 @@ def score_case(case: dict) -> dict:
         "claims": claims,
         "verdict_reasoning": parsed.get("verdict_reasoning", ""),
         "label_reasoning_mismatches": find_label_reasoning_mismatches(claims),
+        "rollup_verdict": rolled_up,
+        "rollup_disagrees": rolled_up != actual_verdict,
     }

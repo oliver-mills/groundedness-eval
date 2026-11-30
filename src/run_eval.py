@@ -37,7 +37,7 @@ def load_cases(cases_dir: str) -> list:
 def _score_one_run(case: dict) -> dict:
     """Score a case once and normalize the outcome (success or error) into
     a single run record: actual_verdict, match, claims, verdict_reasoning,
-    label_reasoning_mismatches, error.
+    label_reasoning_mismatches, rollup_verdict, rollup_disagrees, error.
     """
     try:
         result = score_case(case)
@@ -47,6 +47,8 @@ def _score_one_run(case: dict) -> dict:
             "claims": result["claims"],
             "verdict_reasoning": result["verdict_reasoning"],
             "label_reasoning_mismatches": result["label_reasoning_mismatches"],
+            "rollup_verdict": result["rollup_verdict"],
+            "rollup_disagrees": result["rollup_disagrees"],
             "error": None,
         }
     except GroundednessScorerError as exc:
@@ -56,6 +58,8 @@ def _score_one_run(case: dict) -> dict:
             "claims": [],
             "verdict_reasoning": None,
             "label_reasoning_mismatches": [],
+            "rollup_verdict": None,
+            "rollup_disagrees": False,
             "error": str(exc),
         }
     except Exception as exc:  # noqa: BLE001 - record any unexpected error, keep going
@@ -65,6 +69,8 @@ def _score_one_run(case: dict) -> dict:
             "claims": [],
             "verdict_reasoning": None,
             "label_reasoning_mismatches": [],
+            "rollup_verdict": None,
+            "rollup_disagrees": False,
             "error": f"unexpected error: {exc}",
         }
 
