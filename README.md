@@ -159,6 +159,10 @@ export ANTHROPIC_API_KEY=sk-ant-...
 ```
 or drop it in a `.env` file in the project root:
 
+```
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
 ## Running it
 
 ```bash

@@ -2,8 +2,8 @@
 
 Each `case_NN.json` is a fixture for the groundedness scorer: a `question`,
 the `tool_results` an agent had access to, the agent's `answer`, and an
-`expected_verdict` the scorer should land on (see `../RUBRIC.md` for what
-the verdicts mean). The JSON alone doesn't always make it obvious what a
+`expected_verdict` the scorer should land on (see the Rubric section in
+`../README.md` for what the verdicts mean). The JSON alone doesn't always make it obvious what a
 case is actually probing, so here's the reasoning behind each one.
 
 | Case | Verdict | What it's testing |

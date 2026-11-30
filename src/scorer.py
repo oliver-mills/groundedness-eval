@@ -1,7 +1,7 @@
 """LLM-as-judge groundedness scorer.
 
 Scores whether an agent's answer is supported by the tool_results it had
-access to, per the rubric in RUBRIC.md. This is NOT a fact-checker — it
+access to, per the rubric in the README. This is NOT a fact-checker - it
 checks groundedness against given evidence, not truth against the real
 world.
 
