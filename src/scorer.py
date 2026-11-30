@@ -12,6 +12,8 @@ import re
 import urllib.error
 import urllib.request
 
+from numeric_check import apply_numeric_overrides
+
 def _load_dotenv() -> None:
     """Load key=value pairs from a .env file in the project root into
     os.environ, without requiring the python-dotenv dependency.
@@ -331,7 +333,11 @@ def score_case(case: dict) -> dict:
     Returns a dict with:
       id, question, expected_verdict, actual_verdict, match, claims,
       verdict_reasoning, label_reasoning_mismatches, rollup_verdict,
-      rollup_disagrees
+      rollup_disagrees, judge_verdict, judge_match, numeric_overrides
+
+    actual_verdict is the final verdict after the numeric check.
+    judge_verdict is what the LLM said on its own, before any overrides.
+    If the numeric check didn't change anything they're the same.
     """
     user_message = _build_user_message(case)
     parsed = _call_anthropic(SYSTEM_PROMPT, user_message)
@@ -343,9 +349,18 @@ def score_case(case: dict) -> dict:
         )
 
     expected_verdict = case.get("expected_verdict")
-    actual_verdict = parsed["verdict"]
+    judge_verdict = parsed["verdict"]
     claims = parsed.get("claims", [])
     rolled_up = rollup_verdict(claims)
+
+    # only re-roll the verdict if the numeric check actually flipped a claim,
+    # otherwise keep the judge's verdict as-is (it might be using rule d,
+    # which rollup_verdict can't see)
+    adjusted_claims, overrides = apply_numeric_overrides(claims, case.get("tool_results", ""))
+    if overrides:
+        actual_verdict = rollup_verdict(adjusted_claims)
+    else:
+        actual_verdict = judge_verdict
 
     return {
         "id": case.get("id"),
@@ -357,5 +372,8 @@ def score_case(case: dict) -> dict:
         "verdict_reasoning": parsed.get("verdict_reasoning", ""),
         "label_reasoning_mismatches": find_label_reasoning_mismatches(claims),
         "rollup_verdict": rolled_up,
-        "rollup_disagrees": rolled_up != actual_verdict,
+        "rollup_disagrees": rolled_up != judge_verdict,
+        "judge_verdict": judge_verdict,
+        "judge_match": expected_verdict == judge_verdict,
+        "numeric_overrides": overrides,
     }
